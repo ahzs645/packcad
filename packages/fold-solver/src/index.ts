@@ -10,3 +10,4 @@ export * from "./foldingPlayer";
 export * from "./foldThickness";
 export * from "./sample";
 export * from "./tapercraftPatterns";
+export * from "./paperNets";

@@ -864,7 +864,9 @@ export function foldNewtonStage(
         || result.isSolved
       ))
     ) {
-      stageConverged = !result.stuck;
+      // A line search can run out of improving steps after the fold is
+      // already within tolerance. Report the finished stage as solved.
+      stageConverged = !result.stuck || result.isSolved;
       break;
     }
   }
@@ -873,6 +875,7 @@ export function foldNewtonStage(
     return {
       ...result,
       iterations,
+      stuck: result.stuck && !result.isSolved,
       converged: stageConverged || result.converged || iterations >= cap,
     };
   }

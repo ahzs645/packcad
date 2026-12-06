@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { paperNetSamples } from "@packcad/fold-solver";
+import { projectFromFileText } from "./projectImport";
 import {
   createPackCadSampleProject,
   packCadSampleLibrary,
@@ -15,6 +17,7 @@ describe("PackCAD sample library", () => {
       "vhs-slipcover",
       "betamax-slipcover",
       "card-deck-box",
+      ...paperNetSamples.map((sample) => sample.id),
     ]);
     const project = createPackCadSampleProject("live-mailer-box");
     expect(project.design?.name).toBe("MailerBox");
@@ -43,6 +46,15 @@ describe("PackCAD sample library", () => {
       expect(project.foldModel?.facesVertices).toHaveLength(faces);
     },
   );
+
+  it.each(paperNetSamples)("reopens $name with its editable folding model", ({ id, name, panelCount }) => {
+    const reopened = projectFromFileText(JSON.stringify(createPackCadSampleProject(id)));
+    expect(reopened.design?.name).toBe(name);
+    expect(reopened.dieline.name).toBe(`${id}.svg`);
+    expect(reopened.foldModel?.facesVertices).toHaveLength(panelCount);
+    expect(reopened.foldModel?.rigidTimeline).toBe(true);
+    expect(reopened.foldingSteps).toHaveLength(2);
+  });
 
   it.each(packCadSampleLibrary.map((sample) => [sample.id] as const))(
     "%s has no disconnected face fans welded at one vertex",

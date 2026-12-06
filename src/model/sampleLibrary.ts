@@ -3,16 +3,21 @@ import {
   createMailerBoxProject,
   createMilkCartonProject,
   createPillowBoxProject,
+  createPaperNetProject,
   createSideLoadVhsProject,
   createBetamaxSlipcoverProject,
   createCardDeckBoxProject,
   createVhsSlipcoverProject,
+  paperNetSamples,
 } from "@packcad/fold-solver";
 import type { PackagingProject } from "@packcad/format";
+
+export type PackCadSampleCategory = "packaging" | "paper-solids";
 
 export type PackCadSampleDefinition = {
   id: string;
   name: string;
+  category: PackCadSampleCategory;
   source: string;
   description: string;
   details: string;
@@ -22,6 +27,7 @@ export const packCadSampleLibrary: readonly PackCadSampleDefinition[] = [
   {
     id: "live-mailer-box",
     name: "Live Mailer Box",
+    category: "packaging",
     source: "PackCAD Mockup v1.3.31",
     description: "The artwork, E-flute stock, thickness, and five folding keyframes from the live PackCAD example.",
     details: "19 panels · 5 keyframes · exterior + interior artwork",
@@ -29,6 +35,7 @@ export const packCadSampleLibrary: readonly PackCadSampleDefinition[] = [
   {
     id: "milk-carton",
     name: "Milk Carton",
+    category: "packaging",
     source: "PackCAD Mockup v1.3.4",
     description: "The imported milk-carton dieline with five authored folding stages and seam-closure checks.",
     details: "25 panels · 5 keyframes · gable closure",
@@ -36,6 +43,7 @@ export const packCadSampleLibrary: readonly PackCadSampleDefinition[] = [
   {
     id: "curved-box",
     name: "Curved Box",
+    category: "packaging",
     source: "PackCAD Mockup v1.3.0",
     description: "A curved-panel package used to verify that assembly checks preserve sampled curved boundaries.",
     details: "80 panels · 4 keyframes · 76 curved edges",
@@ -43,6 +51,7 @@ export const packCadSampleLibrary: readonly PackCadSampleDefinition[] = [
   {
     id: "pillow-box",
     name: "Pillow Box",
+    category: "packaging",
     source: "PackCAD Mockup v1.3.0",
     description: "The source non-rigid pillow simulation, including its staged open-shell branch and bowed end.",
     details: "67 panels · 2 non-rigid keyframes · 88 curved edges",
@@ -50,6 +59,7 @@ export const packCadSampleLibrary: readonly PackCadSampleDefinition[] = [
   {
     id: "side-load-vhs",
     name: "Side-load VHS Slipcover",
+    category: "packaging",
     source: "TaperCraft public template vector trace",
     description: "A side-loading VHS sleeve with the traced public cut contour, printable glue zones, and a solved four-stage folding animation.",
     details: "11 panels · 2 glue flaps · 4 solved keyframes",
@@ -57,6 +67,7 @@ export const packCadSampleLibrary: readonly PackCadSampleDefinition[] = [
   {
     id: "vhs-slipcover",
     name: "VHS Slipcover",
+    category: "packaging",
     source: "TaperCraft production Tabloid/A3 template",
     description: "The production top-loading VHS cut geometry with two spine panels, a folding tuck closure, and the single side-seam glue flap.",
     details: "9 panels · 1 glue flap · 5 keyframes",
@@ -64,6 +75,7 @@ export const packCadSampleLibrary: readonly PackCadSampleDefinition[] = [
   {
     id: "betamax-slipcover",
     name: "Betamax Slipcover",
+    category: "packaging",
     source: "TaperCraft public Letter/A4 template",
     description: "The traced Betamax sleeve contour with its rounded closure, glue flaps, and editable folding stages.",
     details: "7 panels · 2 glue flaps · 3 keyframes",
@@ -71,11 +83,22 @@ export const packCadSampleLibrary: readonly PackCadSampleDefinition[] = [
   {
     id: "card-deck-box",
     name: "Playing Card Tuck Box",
+    category: "packaging",
     source: "TaperCraft Card Box production template",
     description: "The playing-card tuck carton traced from the downloaded generator, including its thumb notch, dust flaps, locking closures, and side-seam glue tab.",
     details: "13 panels · 1 glue flap · 8 keyframes",
   },
-] as const;
+  ...paperNetSamples.map(({ id, name, category, panelCount }) => ({
+    id,
+    name,
+    category,
+    source: "PackCAD original net",
+    description: category === "packaging"
+      ? "A shallow open tray. Tape the four corners after folding."
+      : "A printable cut-and-score net with an editable folding animation. Tape the cut seams to assemble.",
+    details: `${panelCount} panels · 1 keyframe`,
+  })),
+];
 
 export function createPackCadSampleProject(sampleId: string): PackagingProject {
   switch (sampleId) {
@@ -96,6 +119,9 @@ export function createPackCadSampleProject(sampleId: string): PackagingProject {
     case "card-deck-box":
       return createCardDeckBoxProject();
     default:
+      if (paperNetSamples.some((sample) => sample.id === sampleId)) {
+        return createPaperNetProject(sampleId);
+      }
       throw new Error(`Unknown PackCAD sample: ${sampleId}`);
   }
 }
