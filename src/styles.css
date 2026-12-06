@@ -237,6 +237,13 @@ input[type="number"] {
   padding-left: 0;
 }
 
+.sample-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+
 .sample-card {
   position: relative;
   border: 1px solid #dedee3;

@@ -33,6 +33,28 @@ pnpm build
 Validation uses strict TypeScript, Vitest, and ESLint. `pnpm build` also produces the Vite
 production bundle.
 
+## Folding samples
+
+Open **Sample Library** and choose **Paper solids** for the five Platonic solids,
+three prisms, a square pyramid, a rectangular box, a truncated tetrahedron,
+and a cuboctahedron. The **Packaging** filter includes the open tray and the
+existing carton and sleeve samples. Use **Reset folding** and **Play folding
+simulation** to watch a sample assemble.
+
+The new nets are original PackCAD layouts. [MathWorld's Platonic solid reference](https://mathworld.wolfram.com/PlatonicSolid.html),
+[Paper Models of Polyhedra](https://www.polyhedra.net/en/selection.php?sl=index),
+and [Made Good Designs' shape-net catalog](https://madegooddesigns.com/tools/shape-nets/)
+cover related paper models, including the Archimedean solids and prisms.
+
+Use **File → Export PDF Project…** to print a dieline and reopen it later with
+its folding animation. Print at actual size, cut the outer edges, score the
+creases, and tape the matching seams from the inside as you close the model.
+The new nets are designed for taped assembly.
+
+The folding tests check hinge angles, panel rigidity, and closed cut seams.
+They also sample panel-interior intersections at 5% increments throughout
+playback. These checks use thin, rigid panels and omit paper thickness and tape.
+
 ## Reopenable PDF projects
 
 - **File → Export PDF Project…** exports the tiled dieline with the complete editable project

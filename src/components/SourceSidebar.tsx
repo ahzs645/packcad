@@ -5,10 +5,10 @@ import {
   materialCatalogByGroup,
   type PackagingProject,
 } from "@packcad/format";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { packCadLogo } from "../assets/sourceChrome";
 import { artworkImageSources } from "../model/artworkPlacement";
-import type { PackCadSampleDefinition } from "../model/sampleLibrary";
+import type { PackCadSampleCategory, PackCadSampleDefinition } from "../model/sampleLibrary";
 import type { UiPreferences } from "../model/uiPreferences";
 import type { FoldStatusState } from "../render/foldStatus";
 import { Icon } from "./Icon";
@@ -103,6 +103,10 @@ export function SourceSidebar({
   onAddKeyframe,
 }: SourceSidebarProps) {
   const dielineInput = useRef<HTMLInputElement>(null);
+  const [sampleCategory, setSampleCategory] = useState<"all" | PackCadSampleCategory>("all");
+  const visibleSamples = sampleCategory === "all"
+    ? samples
+    : samples.filter((sample) => sample.category === sampleCategory);
   const keyframeStatus = foldStatus.status === "ready"
     ? new Map(foldStatus.summary.keyframes.map((item) => [item.id, item]))
     : new Map<string, { status: "Solved" | "Non-Rigid" }>();
@@ -148,7 +152,21 @@ export function SourceSidebar({
         </button>
         {openSection === "samples" ? (
           <div className="workflow-panel sample-library" data-testid="sample-library">
-            {samples.map((sample) => (
+            <label className="sample-filter">
+              <span>Show</span>
+              <select
+                value={sampleCategory}
+                onChange={(event) => {
+                  const category = event.currentTarget.value;
+                  setSampleCategory(category === "packaging" || category === "paper-solids" ? category : "all");
+                }}
+              >
+                <option value="all">All models</option>
+                <option value="packaging">Packaging</option>
+                <option value="paper-solids">Paper solids</option>
+              </select>
+            </label>
+            {visibleSamples.map((sample) => (
               <article className="sample-card" key={sample.id}>
                 <div className="sample-card-heading">
                   <span className="sample-card-icon"><Icon name="package" size={15} /></span>
