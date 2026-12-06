@@ -114,3 +114,53 @@ describe("paper and tray sample assembly", () => {
     expect(player.positions).toEqual(solved.positions);
   });
 });
+
+describe("glue-stick assembly", () => {
+  it.each(nets)("$name has one usable, folding tab per closing seam", (net) => {
+    const project = createPaperNetProject(`${net.id}-glue`);
+    const model = project.foldModel!;
+    const bodyCount = net.faces.length;
+    const tabs = net.glueTabs;
+    expect(model.keyframes).toHaveLength(3);
+    expect(model.keyframes[2].glueFaceIndices).toEqual(tabs.map((_, i) => bodyCount + i));
+    const key = ([a, b]: number[]) => [net.targetVertices[a], net.targetVertices[b]].sort((x, y) => x - y).join(":");
+    const counts = new Map<string, number>();
+    const source = createPaperNetProject(net.id).foldModel!;
+    source.edgesVertices.forEach((pair, i) => {
+      if (source.edgeFaces[i].length === 1) counts.set(key(pair), (counts.get(key(pair)) ?? 0) + 1);
+    });
+    expect(tabs.map((tab) => key(tab.edge)).sort()).toEqual(
+      [...counts].filter(([, count]) => count === 2).map(([edge]) => edge).sort(),
+    );
+    const receivers = tabs.map(({ mate: [a, b] }) => net.faces.findIndex((face) =>
+      face.some((v, i) => v === a && face[(i + 1) % face.length] === b)));
+    for (const stage of [1, 2, 3]) {
+      for (let k = 0; k <= 20; k += 1) {
+        const solved = solveFoldTimeline(model, stage, project.foldingSteps[stage].angle * k / 20);
+        const panels = model.facesVertices.map((face) => face.map((i) => new Vector3(...solved.positions[i])));
+        // Interior contact is intentional only between a tab and its assigned
+        // receiving panel at closure. Boundary contact is allowed throughout.
+        for (let t = 0; t < tabs.length; t += 1) {
+          const tab = panels[bodyCount + t];
+          for (let j = 0; j < bodyCount + t; j += 1) {
+            if (stage === 3 && k === 20 && receivers[t] === j) continue;
+            expect(interiorsIntersect(panels[j], tab),
+              `tab ${t + 1}, panel ${j}, stage ${stage} at ${k * 5}%`).toBe(false);
+          }
+          if (stage !== 3 || k !== 20) continue;
+          expect(key(tabs[t].edge)).toBe(key(tabs[t].mate));
+          expect(tabs[t].depth).toBeGreaterThanOrEqual(7);
+          const receiver = panels[receivers[t]];
+          const n = normal(receiver);
+          for (const v of tab) {
+            expect(Math.abs(v.clone().sub(receiver[0]).dot(n))).toBeLessThan(tolerance);
+            receiver.forEach((a, i) => {
+              const side = receiver[(i + 1) % receiver.length].clone().sub(a).cross(v.clone().sub(a)).dot(n);
+              expect(side).toBeGreaterThanOrEqual(-tolerance);
+            });
+          }
+        }
+      }
+    }
+  });
+});

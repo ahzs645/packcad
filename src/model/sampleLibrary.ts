@@ -12,7 +12,7 @@ import {
 } from "@packcad/fold-solver";
 import type { PackagingProject } from "@packcad/format";
 
-export type PackCadSampleCategory = "packaging" | "paper-solids";
+export type PackCadSampleCategory = "packaging" | "paper-solids" | "glue-stick";
 
 export type PackCadSampleDefinition = {
   id: string;
@@ -88,15 +88,15 @@ export const packCadSampleLibrary: readonly PackCadSampleDefinition[] = [
     description: "The playing-card tuck carton traced from the downloaded generator, including its thumb notch, dust flaps, locking closures, and side-seam glue tab.",
     details: "13 panels · 1 glue flap · 8 keyframes",
   },
-  ...paperNetSamples.map(({ id, name, category, panelCount }) => ({
+  ...paperNetSamples.map(({ id, name, category, panelCount, tabCount }) => ({
     id,
     name,
     category,
     source: "PackCAD original net",
-    description: category === "packaging"
+    description: tabCount ? "Pre-fold the tabs, coat them lightly with a glue stick, and press each tab inside its matching panel." : category === "packaging"
       ? "A shallow open tray. Tape the four corners after folding."
       : "A printable cut-and-score net with an editable folding animation. Tape the cut seams to assemble.",
-    details: `${panelCount} panels · 1 keyframe`,
+    details: tabCount ? `${tabCount} glue tabs · 3 keyframes` : `${panelCount} panels · 1 keyframe`,
   })),
 ];
 

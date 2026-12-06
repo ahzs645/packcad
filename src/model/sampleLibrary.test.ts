@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { paperNetSamples } from "@packcad/fold-solver";
+import { foldModelToDrawing } from "./drawing";
 import { projectFromFileText } from "./projectImport";
 import {
   createPackCadSampleProject,
@@ -47,13 +48,17 @@ describe("PackCAD sample library", () => {
     },
   );
 
-  it.each(paperNetSamples)("reopens $name with its editable folding model", ({ id, name, panelCount }) => {
+  it.each(paperNetSamples)("reopens $name with its editable folding model", ({ id, name, panelCount, tabCount }) => {
     const reopened = projectFromFileText(JSON.stringify(createPackCadSampleProject(id)));
     expect(reopened.design?.name).toBe(name);
     expect(reopened.dieline.name).toBe(`${id}.svg`);
     expect(reopened.foldModel?.facesVertices).toHaveLength(panelCount);
     expect(reopened.foldModel?.rigidTimeline).toBe(true);
-    expect(reopened.foldingSteps).toHaveLength(2);
+    expect(reopened.foldingSteps).toHaveLength(tabCount ? 4 : 2);
+    const labels = foldModelToDrawing(reopened.foldModel!).texts;
+    expect(labels.map(({ text }) => text)).toEqual(
+      Array.from({ length: tabCount }, (_, i) => [String(i + 1), String(i + 1)]).flat(),
+    );
   });
 
   it.each(packCadSampleLibrary.map((sample) => [sample.id] as const))(
