@@ -18,6 +18,7 @@ export function foldModelToDrawing(model: FoldModel): Drawing {
   const ys = points.map((point) => point.y);
   return {
     layers: [
+      ...(model.seamLabels?.length ? [{ id: "seams", name: "Seam numbers", style: { color: "#235e55", width: 0.2 } }] : []),
       { id: "cut", name: "Cut", style: { color: "#111111", width: 0.3 } },
       {
         id: "crease",
@@ -30,7 +31,9 @@ export function foldModelToDrawing(model: FoldModel): Drawing {
       closed: false,
       layer: model.edgeFaces[edgeIndex]?.length === 1 ? "cut" : "crease",
     })),
-    texts: [],
+    texts: (model.seamLabels ?? []).map(({ seam, x, y }) => ({
+      text: String(seam), at: { x: x * scale, y: y * scale }, sizeMm: 2.8, layer: "seams",
+    })),
     boundsMm: {
       minX: Math.min(...xs),
       minY: Math.min(...ys),

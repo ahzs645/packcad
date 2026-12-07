@@ -51,6 +51,8 @@ export type ParsedFold = {
   faces_edges_orientation?: boolean[][];
   vertices_uv?: number[][];
   controlPoints_coords?: number[][];
+  /** Seam numbers and print positions in frame units. */
+  "packcad:seamLabels"?: Array<{ seam: number; x: number; y: number }>;
 };
 
 export type ImportSvgFilter = {
@@ -208,6 +210,12 @@ export function isPackCadProjectFile(value: unknown): boolean {
 function parseFold(value: unknown): ParsedFold | undefined {
   if (!isRecord(value)) return undefined;
   return {
+    ...(Array.isArray(value["packcad:seamLabels"]) ? {
+      "packcad:seamLabels": value["packcad:seamLabels"].filter(isRecord).flatMap(({ seam, x, y }) =>
+        typeof seam === "number" && Number.isSafeInteger(seam) && seam > 0
+          && typeof x === "number" && Number.isFinite(x) && typeof y === "number" && Number.isFinite(y)
+          ? [{ seam, x, y }] : []),
+    } : {}),
     file_spec: typeof value.file_spec === "number" ? value.file_spec : undefined,
     file_creator: typeof value.file_creator === "string" ? value.file_creator : undefined,
     file_classes: asArray(value.file_classes).map((item) => asString(item)),

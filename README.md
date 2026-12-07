@@ -49,7 +49,11 @@ cover related paper models, including the Archimedean solids and prisms.
 Use **File → Export PDF Project…** to print a dieline and reopen it later with
 its folding animation. Print at actual size, cut the outer edges, score the
 creases, and tape the matching seams from the inside as you close the model.
-The new nets are designed for taped assembly.
+Select **Glue-stick nets** for the same 13 shapes with tapered adhesive tabs.
+Each numbered tab mates with the edge carrying the same number. Pre-fold the
+tabs inward and apply glue to the printed side. Close the seams one at a time
+while you can still press each tab against its receiving panel. SVG and PDF
+exports include the paired seam numbers.
 
 The folding tests check hinge angles, panel rigidity, and closed cut seams.
 They also sample panel-interior intersections at 5% increments throughout

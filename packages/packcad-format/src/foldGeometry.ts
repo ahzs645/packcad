@@ -55,6 +55,7 @@ export type FoldModel = {
   verticesCoords: number[][]; // 2D [x, y]
   /** Unit used by verticesCoords (PackCAD/FOLD `frame_unit`). */
   coordinateUnit: string;
+  seamLabels?: ParsedFold["packcad:seamLabels"];
   verticesUv: number[][]; // normalized [u, v] (may be empty)
   /** Per-vertex UUIDs (importer `verticesAdded`), index-aligned to verticesCoords.
    *  Lets the editor turn a clicked edge back into an `<uuidA>-<uuidB>` edge id. */
@@ -296,6 +297,7 @@ export function buildFoldModel(design: PackCadDesign): FoldModel | null {
   // can take them.
   return subdivideCurvedEdges({
     verticesCoords: fold.vertices_coords.map((v) => v.slice()),
+    ...(fold["packcad:seamLabels"] ? { seamLabels: fold["packcad:seamLabels"] } : {}),
     coordinateUnit: fold.frame_unit ?? importOp?.preferredUnits ?? design.units,
     verticesUv: (fold.vertices_uv ?? []).map((v) => v.slice()),
     verticesIDs: verticesAdded.slice(),

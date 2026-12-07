@@ -158,12 +158,13 @@ export function SourceSidebar({
                 value={sampleCategory}
                 onChange={(event) => {
                   const category = event.currentTarget.value;
-                  setSampleCategory(category === "packaging" || category === "paper-solids" ? category : "all");
+                  setSampleCategory(category === "packaging" || category === "paper-solids" || category === "glue-stick" ? category : "all");
                 }}
               >
                 <option value="all">All models</option>
                 <option value="packaging">Packaging</option>
                 <option value="paper-solids">Paper solids</option>
+                <option value="glue-stick">Glue-stick nets</option>
               </select>
             </label>
             {visibleSamples.map((sample) => (
