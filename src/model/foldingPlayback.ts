@@ -4,6 +4,7 @@ import {
   getFoldingPlayerFrame,
   pauseFoldingPlayer,
   startFoldingPlayer,
+  startFoldingChapter,
   type FoldingPlayerFrame,
   type FoldingPlayerState,
 } from "@packcad/fold-solver";
@@ -37,6 +38,7 @@ export type FoldingPlayback = {
   displayedProject: PackagingProject;
   progress: number;
   play: () => void;
+  playChapter: (firstIndex: number) => void;
   pause: () => void;
   seek: (stepId: string) => void;
 };
@@ -103,6 +105,9 @@ export function useFoldingPlayback(
   const play = useCallback((): void => {
     replacePlayer(startFoldingPlayer(projectRef.current, playerRef.current));
   }, [replacePlayer]);
+  const playChapter = useCallback((firstIndex: number): void => {
+    replacePlayer(startFoldingChapter(projectRef.current, firstIndex, speed));
+  }, [replacePlayer, speed]);
   const pause = useCallback((): void => {
     replacePlayer(pauseFoldingPlayer(playerRef.current));
   }, [replacePlayer]);
@@ -120,6 +125,7 @@ export function useFoldingPlayback(
     displayedProject: projectForFoldingFrame(project, frame),
     progress: foldingPlaybackProgress(project, frame),
     play,
+    playChapter,
     pause,
     seek,
   };

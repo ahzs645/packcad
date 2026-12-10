@@ -59,6 +59,23 @@ The folding tests check hinge angles, panel rigidity, and closed cut seams.
 They also sample panel-interior intersections at 5% increments throughout
 playback. These checks use thin, rigid panels and omit paper thickness and tape.
 
+### Multi-piece folding
+
+In **Sample Library → Multi-piece models**, open **Jjaemu Paper Car**. The model follows the
+seven cutouts on the reference sheet. The body strip, nose shell, rump shell, and wheels fold
+in four chapters. The fifth chapter seats the two shells and mounts W1–W4 on the belly.
+Choose **Reset folding** and **Play folding simulation**, or use the play button beside a chapter heading to play just that chapter.
+
+Choose a step and open **View → Inspector** to edit its chapter or assign a mount under
+**Connect pieces in this step**. Moving a mount to a different step carries its registration
+point and orientation with it. The project saves these assignments in JSON and project PDFs.
+To use the original photographed coat, upload the full uncropped reference sheet as front
+artwork at the default placement. The sample includes an illustrated coat.
+
+The illustrated A4 cut sheet has paired seam numbers, mountain and valley scores, and
+assembly instructions on page two. Print page one at 100%.
+[Preview the assembled car](public/examples/jjaemu-paper-car.png) · [Download the printable project](public/examples/jjaemu-paper-car.packcad.pdf)
+
 ## Reopenable PDF projects
 
 - **File → Export PDF Project…** exports the tiled dieline with the complete editable project

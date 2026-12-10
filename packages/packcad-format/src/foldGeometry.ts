@@ -16,6 +16,7 @@ import type {
   ParsedFold,
   RotateAxisAngleOperation,
 } from "./packcadProject";
+import { resolvePieceAssembly, type FoldAssembly } from "./pieceAssembly";
 import { subdivideCurvedEdges } from "./curveSubdivision";
 import { buildFoldFromSvg } from "./svgFold";
 
@@ -26,6 +27,7 @@ export type FoldTransform =
   | { kind: "rotateVectorToVector"; origin: number[]; from: number[]; to: number[] };
 
 export type FoldKeyframe = {
+  connectionIDs?: string[];
   id: string;
   label: string;
   /** Crease angles introduced *by this keyframe*, keyed by FOLD edge index.
@@ -51,7 +53,14 @@ export type FoldKeyframe = {
   enforcePriorConstraints: boolean;
 };
 
+export function keyframeExtent(keyframe: FoldKeyframe): number {
+  const angles = Object.values(keyframe.creaseAnglesDeg);
+  const target = Math.max(0, ...angles.map(Math.abs));
+  return keyframe.connectionIDs?.length && target === 0 ? 100 : Math.max(1, target);
+}
+
 export type FoldModel = {
+  assembly?: FoldAssembly;
   verticesCoords: number[][]; // 2D [x, y]
   /** Unit used by verticesCoords (PackCAD/FOLD `frame_unit`). */
   coordinateUnit: string;
@@ -280,6 +289,7 @@ export function buildFoldModel(design: PackCadDesign): FoldModel | null {
     }
     return {
       id: op.id,
+      ...(op.connectionIDs?.length ? { connectionIDs: op.connectionIDs } : {}),
       label: op.name || "Folding Keyframe",
       creaseAnglesDeg,
       creaseEdgeGroup,
@@ -295,7 +305,7 @@ export function buildFoldModel(design: PackCadDesign): FoldModel | null {
   // that the solver can move. Folding the raw chords instead makes the mesh
   // stiffer and lets the solver drive curved creases past where the reference
   // can take them.
-  return subdivideCurvedEdges({
+  const model = subdivideCurvedEdges({
     verticesCoords: fold.vertices_coords.map((v) => v.slice()),
     ...(fold["packcad:seamLabels"] ? { seamLabels: fold["packcad:seamLabels"] } : {}),
     coordinateUnit: fold.frame_unit ?? importOp?.preferredUnits ?? design.units,
@@ -324,6 +334,11 @@ export function buildFoldModel(design: PackCadDesign): FoldModel | null {
         design.modifiers.OPERATION_THICKNESS!.faceSurfaceLayers![uuid] ?? null),
     } : {}),
   });
+  if (design.pieceAssembly) {
+    model.assembly = resolvePieceAssembly(model, design.pieceAssembly);
+    model.rigidTimeline = true;
+  }
+  return model;
 }
 
 /** Total number of resolved crease folds across all keyframes (diagnostics). */

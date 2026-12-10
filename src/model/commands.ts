@@ -39,6 +39,8 @@ import {
   applyDesign,
   moveOperation,
   renameOperation,
+  setOperationChapter,
+  toggleKeyframeConnection,
   setOperationCreaseAngle,
   setOperationEnabled,
   setOperationEnforcePrior,
@@ -133,6 +135,10 @@ export function createCommandRegistry(): CommandRegistry<PackagingProject> {
   add(command("fold.appendStep", "Add folding step", [], appendFoldingStep));
   add(command("fold.reset", "Reset folding", [], resetFoldingSimulation));
 
+  add(command<{ operationId: string; chapter: string }>("pipeline.setChapter", "Name chapter", ["operationId", "chapter"], (project, p) =>
+    setOperationChapter(project, p.operationId, p.chapter)));
+  add(command<{ operationId: string; connectionId: string }>("pipeline.toggleConnection", "Assign piece connection", ["operationId", "connectionId"], (project, p) =>
+    toggleKeyframeConnection(project, p.operationId, p.connectionId)));
   add(command<{ design: PackCadDesign }>("pipeline.applyDesign", "Apply design", ["design"], (project, params) =>
     applyDesign(project, params.design)));
   add(command<{ operationId: string }>("pipeline.toggleOperation", "Toggle operation", ["operationId"], (project, params) =>

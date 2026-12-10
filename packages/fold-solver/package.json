@@ -12,6 +12,7 @@
     "@atelier/geometry": "file:../../../atelier/packages/geometry",
     "@atelier/sim": "file:../../../atelier/packages/sim",
     "@packcad/format": "workspace:*",
-    "cdt2d": "^1.0.0"
+    "cdt2d": "^1.0.0",
+    "three": "0.181.2"
   }
 }

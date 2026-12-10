@@ -1,3 +1,4 @@
+import { keyframeExtent } from "@packcad/format";
 // Framework-agnostic builder that turns a FoldModel + fold state into all the
 // geometry the views render: the per-face thickness shell (front/back/edge
 // groups), a triangle->face map for raycast selection, cut + solid-crease +
@@ -146,9 +147,7 @@ function weightedV3(
 function foldRatioForStep(model: FoldModel, foldStepIndex: number, foldAngle: number): number {
   if (foldStepIndex <= 0) return 0;
   const keyframe = model.keyframes[foldStepIndex - 1];
-  const target = keyframe
-    ? Math.max(1, ...Object.values(keyframe.creaseAnglesDeg).map((angle) => Math.abs(angle)))
-    : 1;
+  const target = keyframe ? keyframeExtent(keyframe) : 1;
   return Math.max(0, Math.min(1, Math.abs(foldAngle) / target));
 }
 

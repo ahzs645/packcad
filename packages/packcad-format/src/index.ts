@@ -1,3 +1,4 @@
+export * from "./pieceAssembly";
 export * from "./packaging";
 export * from "./packcadProject";
 export * from "./foldGeometry";

@@ -16,9 +16,14 @@ export function foldModelToDrawing(model: FoldModel): Drawing {
   }));
   const xs = points.map((point) => point.x);
   const ys = points.map((point) => point.y);
+  const foldLayers = model.assembly ? [
+    { id: "mountain", name: "Mountain fold", style: { color: "#9b4428", width: 0.2, dashed: true } },
+    { id: "valley", name: "Valley fold", style: { color: "#296681", width: 0.2, dashed: true } },
+  ] : [];
   return {
     layers: [
       ...(model.seamLabels?.length ? [{ id: "seams", name: "Seam numbers", style: { color: "#235e55", width: 0.2 } }] : []),
+      ...foldLayers,
       { id: "cut", name: "Cut", style: { color: "#111111", width: 0.3 } },
       {
         id: "crease",
@@ -29,10 +34,12 @@ export function foldModelToDrawing(model: FoldModel): Drawing {
     polys: model.edgesVertices.map(([a, b], edgeIndex) => ({
       pts: [points[a], points[b]],
       closed: false,
-      layer: model.edgeFaces[edgeIndex]?.length === 1 ? "cut" : "crease",
+      layer: model.edgeFaces[edgeIndex]?.length === 1 ? "cut"
+        : model.assembly && model.edgesAssignment[edgeIndex] === "M" ? "mountain"
+        : model.assembly && model.edgesAssignment[edgeIndex] === "V" ? "valley" : "crease",
     })),
-    texts: (model.seamLabels ?? []).map(({ seam, x, y }) => ({
-      text: String(seam), at: { x: x * scale, y: y * scale }, sizeMm: 2.8, layer: "seams",
+    texts: (model.seamLabels ?? []).map(({ seam, label, x, y }) => ({
+      text: label ?? String(seam), at: { x: x * scale, y: y * scale }, sizeMm: 2.8, layer: "seams",
     })),
     boundsMm: {
       minX: Math.min(...xs),

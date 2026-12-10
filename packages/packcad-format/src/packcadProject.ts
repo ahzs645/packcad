@@ -22,6 +22,7 @@ import {
   type MaterialId,
   type PackagingProject,
 } from "./packaging";
+import { parsePieceAssembly, type PieceAssembly } from "./pieceAssembly";
 import { buildFoldModel } from "./foldGeometry";
 import { resolveMaterialSpec } from "./materialCatalog";
 
@@ -52,7 +53,7 @@ export type ParsedFold = {
   vertices_uv?: number[][];
   controlPoints_coords?: number[][];
   /** Seam numbers and print positions in frame units. */
-  "packcad:seamLabels"?: Array<{ seam: number; x: number; y: number }>;
+  "packcad:seamLabels"?: Array<{ seam: number; label?: string; x: number; y: number }>;
 };
 
 export type ImportSvgFilter = {
@@ -111,6 +112,8 @@ export type FoldingEdgeGroup = {
 
 export type OrigamiSimulationOperation = PackCadOperationBase & {
   type: "OPERATION_ORIGAMI_SIMULATION";
+  chapter?: string;
+  connectionIDs?: string[];
   foldingEdgeGroups: FoldingEdgeGroup[];
   fixedVertexIDs: string[];
   fixedFaceIDs: string[];
@@ -166,6 +169,7 @@ export type PackCadDesign = {
   id: string;
   name: string;
   units: string;
+  pieceAssembly?: PieceAssembly;
   operations: PackCadOperation[];
   modifiers: PackCadModifiers;
 };
@@ -211,10 +215,10 @@ function parseFold(value: unknown): ParsedFold | undefined {
   if (!isRecord(value)) return undefined;
   return {
     ...(Array.isArray(value["packcad:seamLabels"]) ? {
-      "packcad:seamLabels": value["packcad:seamLabels"].filter(isRecord).flatMap(({ seam, x, y }) =>
+      "packcad:seamLabels": value["packcad:seamLabels"].filter(isRecord).flatMap(({ seam, label, x, y }) =>
         typeof seam === "number" && Number.isSafeInteger(seam) && seam > 0
           && typeof x === "number" && Number.isFinite(x) && typeof y === "number" && Number.isFinite(y)
-          ? [{ seam, x, y }] : []),
+          ? [{ seam, x, y, ...(typeof label === "string" ? { label } : {}) }] : []),
     } : {}),
     file_spec: typeof value.file_spec === "number" ? value.file_spec : undefined,
     file_creator: typeof value.file_creator === "string" ? value.file_creator : undefined,
@@ -302,6 +306,8 @@ function parseOperation(value: unknown): PackCadOperation | null {
       return {
         ...base,
         type: "OPERATION_ORIGAMI_SIMULATION",
+        ...(typeof value.chapter === "string" ? { chapter: value.chapter } : {}),
+        ...(Array.isArray(value.connectionIDs) ? { connectionIDs: value.connectionIDs.map((id) => asString(id)) } : {}),
         foldingEdgeGroups: asArray(value.foldingEdgeGroups)
           .filter(isRecord)
           .map((group) => ({
@@ -408,6 +414,7 @@ export function parsePackCadProject(text: string): PackCadProjectFile {
       id: asString(design.id),
       name: asString(design.name, "Untitled"),
       units: asString(design.units, "in"),
+      ...(design.pieceAssembly === undefined ? {} : { pieceAssembly: parsePieceAssembly(design.pieceAssembly) }),
       operations: asArray(design.operations)
         .map(parseOperation)
         .filter((op): op is PackCadOperation => op !== null),
@@ -459,10 +466,13 @@ function foldingStepsFromOperations(design: PackCadDesign): FoldingStep[] {
     // like a lid closure aren't collapsed to 0; the signed per-edge angles live
     // in the keyframe and are scaled by this step's fold ratio.
     const target = groups.reduce((max, group) => Math.max(max, Math.abs(group.targetAngleDegrees)), 0);
+    const joinOnly = Boolean(origami.connectionIDs?.length) && target === 0;
     steps.push({
       id: origami.id,
       label: origami.name || "Folding Keyframe",
-      angle: Math.max(0, Math.min(180, target)),
+      ...(origami.chapter ? { chapter: origami.chapter } : {}),
+      ...(joinOnly ? { unit: "percent" as const } : {}),
+      angle: joinOnly ? 100 : Math.max(0, Math.min(180, target)),
     });
   }
   return steps;

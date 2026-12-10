@@ -20,7 +20,8 @@
 //
 // Framework-free + node-verifiable (small dense systems: 3·#verts unknowns).
 
-import { withInactiveCreaseCarryAngles, type FoldModel } from "@packcad/format";
+import { inspectRigidFold } from "./foldTimelineSolver";
+import { keyframeExtent, withInactiveCreaseCarryAngles, type FoldModel } from "@packcad/format";
 import {
   buildDevelopedFacePositions,
   cross3,
@@ -589,16 +590,17 @@ export function summarizeFolds(model: FoldModel): { overall: FoldSummary; keyfra
   let positions: V3[] = model.verticesCoords.map(([x, y]) => [x, y, 0]);
   let last: FoldSummary | null = null;
   for (const kf of model.keyframes) {
-    const constraints = sourceStageConstraintAngles(model, kf, positions, priorTargets, branchSigns);
-    const solve = foldNewton(model, constraints, {
-      maxIterations: 250,
-      seed: positions,
-      fixedFaceIndices: kf.fixedFaceIndices,
-      fixedVertexIndices: kf.fixedVertexIndices,
-      solvedEdgeIndices: Object.keys(kf.creaseAnglesDeg).map(Number),
-      branchSigns,
-      scale: boundingExtent(positions),
-    });
+    const solve = model.assembly
+      ? { ...inspectRigidFold(model, keyframes.length + 1, keyframeExtent(kf)), branchSigns }
+      : foldNewton(model, sourceStageConstraintAngles(model, kf, positions, priorTargets, branchSigns), {
+        maxIterations: 250,
+        seed: positions,
+        fixedFaceIndices: kf.fixedFaceIndices,
+        fixedVertexIndices: kf.fixedVertexIndices,
+        solvedEdgeIndices: Object.keys(kf.creaseAnglesDeg).map(Number),
+        branchSigns,
+        scale: boundingExtent(positions),
+      });
     // The reference's verdict is exactly `OrigamiSimulation.isSolved`: the mesh
     // is isometric within tolerance AND every authored crease reached its
     // target. There is no separate seam/contact test to satisfy.

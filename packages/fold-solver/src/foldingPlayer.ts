@@ -12,6 +12,7 @@ import type { FoldingStep, PackagingProject } from "@packcad/format";
 
 export type FoldingPlayerState = {
   playing: boolean;
+  chapterEndIndex?: number;
   stepIndex: number;
   progress: number;
   loop: boolean;
@@ -109,6 +110,7 @@ function progressForStep(step: FoldingStep, targetAngle: number): number {
 function freshSourceReplay(project: PackagingProject, base: FoldingPlayerState): FoldingPlayerState {
   return {
     ...base,
+    chapterEndIndex: undefined,
     playing: project.foldingSteps.length > 1,
     stepIndex: firstPlayableIndex(project),
     progress: 0,
@@ -195,6 +197,21 @@ export function startFoldingPlayer(
     targetAngles: Object.keys(base.targetAngles).length > 0
       ? base.targetAngles
       : captureTargetAngles(project),
+  };
+}
+
+/** Start a chapter in an assembled project with all preceding chapters applied. */
+export function startFoldingChapter(project: PackagingProject, firstIndex: number, speed = 1): FoldingPlayerState {
+  const player = createFoldingPlayer(project, { speed });
+  const chapter = project.foldingSteps[firstIndex]?.chapter;
+  if (!chapter || !project.foldModel?.assembly) return player;
+  let end = firstIndex;
+  while (project.foldingSteps[end + 1]?.chapter === chapter) end += 1;
+  return {
+    ...freshSourceReplay(project, player),
+    stepIndex: firstIndex,
+    chapterEndIndex: end,
+    positions: solveRigidFoldTimeline(project.foldModel, firstIndex, 0).positions,
   };
 }
 
@@ -345,10 +362,11 @@ function advanceRigidReplay(
 ): FoldingPlayerState {
   const model = project.foldModel;
   if (!model) return player;
-  const last = project.foldingSteps.length - 1;
+  const last = player.chapterEndIndex ?? project.foldingSteps.length - 1;
+  const durationMs = model.assembly ? 850 : LEGACY_STEP_DURATION_MS;
   let stepIndex = playableIndex(project, player.stepIndex);
   let progress = clamp(player.progress, 0, 1)
-    + (Math.max(0, deltaMs) / LEGACY_STEP_DURATION_MS) * clamp(player.speed, 0.1, 8);
+    + (Math.max(0, deltaMs) / durationMs) * clamp(player.speed, 0.1, 8);
   while (progress >= 1 && stepIndex < last) {
     progress -= 1;
     stepIndex += 1;

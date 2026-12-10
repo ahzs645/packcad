@@ -92,6 +92,26 @@ export function moveOperation(
   });
 }
 
+export function setOperationChapter(project: PackagingProject, operationId: string, chapter: string): PackagingProject {
+  if (!project.design?.operations.some((op) => op.id === operationId && op.type === "OPERATION_ORIGAMI_SIMULATION")) return project;
+  return withOperations({ ...project, activeStepId: operationId }, (operations) => operations.map((op) =>
+    op.id === operationId && op.type === "OPERATION_ORIGAMI_SIMULATION" ? { ...op, chapter } : op));
+}
+
+/** A mount joins once. Assigning it to a new stage moves it from the old one. */
+export function toggleKeyframeConnection(project: PackagingProject, operationId: string, connectionId: string): PackagingProject {
+  if (!project.design?.pieceAssembly?.connections.some((item) => item.id === connectionId)) return project;
+  const stage = project.design.operations.find((op) => op.id === operationId) as OrigamiSimulationOperation | undefined;
+  if (stage?.type !== "OPERATION_ORIGAMI_SIMULATION") return project;
+  const add = !stage.connectionIDs?.includes(connectionId);
+  return withOperations({ ...project, activeStepId: operationId }, (operations) => operations.map((op) => {
+    if (op.type !== "OPERATION_ORIGAMI_SIMULATION") return op;
+    const ids = (op as OrigamiSimulationOperation).connectionIDs ?? [];
+    if (op.id === operationId && add) return { ...op, connectionIDs: [...ids, connectionId] };
+    return ids.includes(connectionId) ? { ...op, connectionIDs: ids.filter((id) => id !== connectionId) } : op;
+  }));
+}
+
 /** Toggle a modifier (e.g. OPERATION_THICKNESS, OPERATION_ARTWORK) on/off. */
 export function toggleModifier(project: PackagingProject, modifierKey: string): PackagingProject {
   if (!project.design) return project;
@@ -128,6 +148,7 @@ export function addOrigamiKeyframe(project: PackagingProject): PackagingProject 
       targetAngleDegrees: 0,
     })),
     glueFaceIDs: [],
+    ...(template.connectionIDs ? { connectionIDs: [] } : {}),
   };
   const design = cloneDesign(project.design);
   design.operations = [...design.operations, next];

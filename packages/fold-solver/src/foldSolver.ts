@@ -109,10 +109,8 @@ export function foldFacePositions(model: FoldModel, creaseAnglesDeg: Record<numb
 
   // Per-face cumulative hinge stack (root has none).
   const hingesByFace: Array<Hinge[] | null> = model.facesVertices.map(() => null);
-  hingesByFace[model.fixedFaceIndex] = [];
-
-  // BFS across face adjacency from the fixed face.
-  const queue: number[] = [model.fixedFaceIndex];
+  const queue = model.assembly?.pieces.map((piece) => piece.root) ?? [model.fixedFaceIndex];
+  for (const root of queue) hingesByFace[root] = [];
   while (queue.length > 0) {
     const face = queue.shift() as number;
     const parentHinges = hingesByFace[face] as Hinge[];

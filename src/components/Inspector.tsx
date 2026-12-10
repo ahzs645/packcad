@@ -24,6 +24,8 @@ interface InspectorProps {
   preferences: UiPreferences;
   onSetFixedPanel: (panelId: PanelId | null) => void;
   onRenameOperation: (operationId: string, name: string) => void;
+  onSetChapter: (operationId: string, chapter: string) => void;
+  onToggleConnection: (operationId: string, connectionId: string) => void;
   onSetTargetAngle: (
     operationId: string,
     angleDegrees: number,
@@ -92,6 +94,8 @@ export function Inspector({
   preferences,
   onSetFixedPanel,
   onRenameOperation,
+  onSetChapter,
+  onToggleConnection,
   onSetTargetAngle,
   onSetEnforcePrior,
   onToggleLockedFace,
@@ -148,7 +152,8 @@ export function Inspector({
     ? new Map(foldStatus.summary.keyframes.map((item) => [item.id, item]))
     : new Map<string, { status: "Solved" | "Non-Rigid" }>();
   const selectedMaterial = materials[project.material];
-  const completion = foldCompletionPercent(
+  const isJoin = activeStep?.unit === "percent";
+  const completion = isJoin ? Math.round(activeStep.angle) : foldCompletionPercent(
     activeStep?.angle ?? 0,
     Object.values(activeKeyframe?.creaseAnglesDeg ?? {}),
   );
@@ -170,7 +175,7 @@ export function Inspector({
                 : `${project.dieline.kind.toUpperCase()} import`}
             </dd>
           </div>
-          <div><dt>Fold</dt><dd>{completion}% closed</dd></div>
+          <div><dt>{isJoin ? "Connection" : "Fold"}</dt><dd>{completion}% {isJoin ? "joined" : "closed"}</dd></div>
           <div>
             <dt>Solve</dt>
             <dd>
@@ -236,6 +241,25 @@ export function Inspector({
                 onRenameOperation(activeOperation.id, event.target.value)}
             />
           </label>
+          {project.design?.pieceAssembly ? (
+            <>
+              <label>
+                Chapter
+                <input value={activeOperation.chapter ?? ""} onChange={(event) =>
+                  onSetChapter(activeOperation.id, event.currentTarget.value)} />
+              </label>
+              <details key={activeOperation.id} className="chapter-connections" open={activeOperation.connectionIDs !== undefined || undefined}>
+                <summary>Connect pieces in this step</summary>
+                {project.design.pieceAssembly.connections.map((join) => (
+                  <label key={join.id}>
+                    <input type="checkbox" checked={activeOperation.connectionIDs?.includes(join.id) ?? false}
+                      onChange={() => onToggleConnection(activeOperation.id, join.id)} />
+                    {join.name}
+                  </label>
+                ))}
+              </details>
+            </>
+          ) : null}
           <div className="keyframe-status">
             <span>Status</span>
             <span
@@ -252,10 +276,10 @@ export function Inspector({
           </div>
           <div className="keyframe-constraints">
             <span className="constraints-label">Crease Constraints</span>
-            {activeOperation.foldingEdgeGroups.length === 0
+            {!isJoin && (activeOperation.foldingEdgeGroups.length === 0
             || activeOperation.foldingEdgeGroups.every(
               (group) => Math.round(group.targetAngleDegrees) === 0,
-            ) ? (
+            )) ? (
               <p className="keyframe-warning">
                 No fold angles set, select a crease to set its fold angle.
               </p>
@@ -510,17 +534,17 @@ export function Inspector({
           <span>{formatThickness(project.thicknessMm, preferences.units)}</span>
         </label>
         <label>
-          Active fold angle
+          {isJoin ? "Connection progress" : "Active fold angle"}
           <input
             type="range"
             min="0"
-            max="180"
+            max={isJoin ? 100 : 180}
             step="1"
             value={activeStep?.angle ?? 0}
             onChange={(event) =>
               onSetFoldAngle(event.currentTarget.valueAsNumber)}
           />
-          <span>{(activeStep?.angle ?? 0).toFixed(0)} deg</span>
+          <span>{(activeStep?.angle ?? 0).toFixed(0)}{isJoin ? "%" : " deg"}</span>
         </label>
         <label>
           Place artwork on panel

@@ -5,7 +5,7 @@ import {
   type SolveWorkerScope,
   type SteadySolverPlugin,
 } from "@atelier/sim";
-import { foldNewtonSequence } from "@packcad/fold-solver";
+import { foldNewtonSequence, inspectRigidFold } from "@packcad/fold-solver";
 import type { FoldModel } from "@packcad/format";
 import type {
   CachedFoldSettlement,
@@ -22,6 +22,10 @@ const plugin: SteadySolverPlugin<
   backend: "cpu",
   prepare: async (model) => ({
     solve: async ({ foldStepIndex, foldAngle }) => {
+      if (model.assembly) {
+        const { positions, maxEdgeError, maxAngleErrorDeg, isSolved } = inspectRigidFold(model, foldStepIndex, foldAngle);
+        return { positions, maxEdgeError, maxAngleErrorDeg, converged: isSolved };
+      }
       const activeKeyframeIndex = foldStepIndex - 1;
       const solve = foldNewtonSequence(
         settledFoldModel(model, foldStepIndex, foldAngle),

@@ -871,6 +871,7 @@ export default function App() {
         onSaveDraft={() => void saveDraft()}
         onOpenDraft={(draft) => void openDraft(draft)}
         onDeleteDraft={(draft) => void deleteDraft(draft)}
+        onPlayChapter={foldingPlayback.playChapter}
         onTogglePlayback={
           foldingPlayback.player.playing
             ? foldingPlayback.pause
@@ -1048,6 +1049,10 @@ export default function App() {
             state.execute("fold.setFixedPanel", { panelId })}
           onRenameOperation={(operationId, name) =>
             pauseAndExecute("pipeline.renameOperation", { operationId, name })}
+          onSetChapter={(operationId, chapter) =>
+            pauseAndExecute("pipeline.setChapter", { operationId, chapter })}
+          onToggleConnection={(operationId, connectionId) =>
+            pauseAndExecute("pipeline.toggleConnection", { operationId, connectionId })}
           onSetTargetAngle={(operationId, angleDegrees, groupIndex) =>
             pauseAndExecute("pipeline.setTargetAngle", {
               operationId,

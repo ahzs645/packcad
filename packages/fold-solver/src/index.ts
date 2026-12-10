@@ -1,4 +1,5 @@
 export * from "./foldSolver";
+export { foldedMount } from "./pieceAssembly";
 export * from "./foldNewtonSolver";
 export * from "./foldConstrainedSolver";
 export * from "./foldTimelineSolver";

@@ -1,8 +1,10 @@
-import type { FoldKeyframe, FoldModel } from "@packcad/format";
+import { keyframeExtent, type FoldKeyframe, type FoldModel } from "@packcad/format";
+import { connectFoldedPieces } from "./pieceAssembly";
 import type { FoldBranchSigns } from "./foldBranchState";
 import { boundingExtent, foldNewtonStage } from "./foldNewtonSolver";
 import {
   appendPriorTargets,
+  measureCreaseAnglesDegrees,
   sourceStageConstraintAngles,
 } from "./foldPlaybackConstraints";
 import {
@@ -31,9 +33,7 @@ function flatPositions(model: FoldModel): Vec3[] {
 
 function targetMaxForStep(model: FoldModel, foldStepIndex: number): number {
   const keyframe = model.keyframes[foldStepIndex - 1];
-  return keyframe
-    ? Math.max(1, ...Object.values(keyframe.creaseAnglesDeg).map((angle) => Math.abs(angle)))
-    : 1;
+  return keyframe ? keyframeExtent(keyframe) : 1;
 }
 
 function ratioForStep(model: FoldModel, foldStepIndex: number, foldAngle: number): number {
@@ -85,14 +85,37 @@ export function solveRigidFoldTimeline(
 ): FoldTimelineSolve {
   const ratio = ratioForStep(model, foldStepIndex, foldAngle);
   const creaseAnglesDeg = creaseAnglesForTimeline(model, foldStepIndex, ratio);
+  const positions = rigidTreePositions(model, creaseAnglesDeg);
+  connectFoldedPieces(model, positions, foldStepIndex, ratio);
   return {
-    positions: rigidTreePositions(model, creaseAnglesDeg),
+    positions,
     creaseAnglesDeg,
     ratio,
     method: foldStepIndex <= 0 ? "flat" : "rigid-tree",
     maxEdgeError: 0,
     maxAngleErrorDeg: 0,
   };
+}
+
+/** Evaluate the actual assembled pose for the inspector and settled-frame worker. */
+export function inspectRigidFold(model: FoldModel, stepIndex: number, angle: number) {
+  const { positions, creaseAnglesDeg } = solveRigidFoldTimeline(model, stepIndex, angle);
+  let maxEdgeError = 0;
+  for (const [a, b] of model.edgesVertices) {
+    const [x, y] = model.verticesCoords[a];
+    const rest = Math.hypot(x - model.verticesCoords[b][0], y - model.verticesCoords[b][1]);
+    if (!rest) continue;
+    const [dx, dy, dz] = positions[a].map((v, i) => v - positions[b][i]);
+    maxEdgeError = Math.max(maxEdgeError, Math.abs(Math.hypot(dx, dy, dz) / rest - 1));
+  }
+  const measured = measureCreaseAnglesDegrees(model, positions);
+  let maxAngleErrorDeg = 0;
+  for (const [edge, target] of Object.entries(creaseAnglesDeg)) {
+    // -180 and +180 describe the same face-to-face wheel fold.
+    const error = Math.abs(((measured[Number(edge)] - target + 540) % 360) - 180);
+    maxAngleErrorDeg = Math.max(maxAngleErrorDeg, error);
+  }
+  return { positions, maxEdgeError, maxAngleErrorDeg, isSolved: maxEdgeError < 0.001 && maxAngleErrorDeg < 0.01 * 180 / Math.PI };
 }
 
 function scaledKeyframe(keyframe: FoldKeyframe, ratio: number): FoldKeyframe {

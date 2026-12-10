@@ -545,6 +545,24 @@ input[type="number"] {
   border-top: 0;
 }
 
+.sample-print { display: inline-block; margin: 5px 0 0; font-size: 12px; }
+
+.fold-chapter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 10px 6px 2px 10px;
+  color: var(--muted, #61707e);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fold-chapter h3 { margin: 0; font: inherit; }
+
+.app-shell.sidebar-collapsed .fold-chapter {
+  display: none;
+}
+
 .step-row {
   min-height: 30px;
   border-radius: 8px;
@@ -1376,6 +1394,10 @@ footer a {
   margin-top: 7px;
   font-size: 12px;
 }
+
+.chapter-connections summary { cursor: pointer; }
+.chapter-connections label { display: flex; align-items: center; gap: 6px; }
+.chapter-connections input[type="checkbox"] { width: auto; }
 
 .keyframe-constraints {
   display: flex;

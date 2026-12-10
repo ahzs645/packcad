@@ -18,6 +18,7 @@ describe("PackCAD sample library", () => {
       "vhs-slipcover",
       "betamax-slipcover",
       "card-deck-box",
+      "jjaemu-paper-car",
       ...paperNetSamples.map((sample) => sample.id),
     ]);
     const project = createPackCadSampleProject("live-mailer-box");

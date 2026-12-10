@@ -102,6 +102,9 @@ importers:
       cdt2d:
         specifier: ^1.0.0
         version: 1.0.0
+      three:
+        specifier: 0.181.2
+        version: 0.181.2
 
   packages/packcad-format:
     dependencies:

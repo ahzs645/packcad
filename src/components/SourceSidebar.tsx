@@ -5,7 +5,7 @@ import {
   materialCatalogByGroup,
   type PackagingProject,
 } from "@packcad/format";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { packCadLogo } from "../assets/sourceChrome";
 import { artworkImageSources } from "../model/artworkPlacement";
 import type { PackCadSampleCategory, PackCadSampleDefinition } from "../model/sampleLibrary";
@@ -69,6 +69,7 @@ interface SourceSidebarProps {
   onSaveDraft: () => void;
   onOpenDraft: (draft: LocalDocumentMetadata) => void;
   onDeleteDraft: (draft: LocalDocumentMetadata) => void;
+  onPlayChapter: (firstIndex: number) => void;
   onTogglePlayback: () => void;
   onResetFold: () => void;
   onSelectStep: (stepId: string) => void;
@@ -97,6 +98,7 @@ export function SourceSidebar({
   onSaveDraft,
   onOpenDraft,
   onDeleteDraft,
+  onPlayChapter,
   onTogglePlayback,
   onResetFold,
   onSelectStep,
@@ -158,13 +160,14 @@ export function SourceSidebar({
                 value={sampleCategory}
                 onChange={(event) => {
                   const category = event.currentTarget.value;
-                  setSampleCategory(category === "packaging" || category === "paper-solids" || category === "glue-stick" ? category : "all");
+                  setSampleCategory(category === "packaging" || category === "paper-solids" || category === "glue-stick" || category === "multi-piece" ? category : "all");
                 }}
               >
                 <option value="all">All models</option>
                 <option value="packaging">Packaging</option>
                 <option value="paper-solids">Paper solids</option>
                 <option value="glue-stick">Glue-stick nets</option>
+                <option value="multi-piece">Multi-piece models</option>
               </select>
             </label>
             {visibleSamples.map((sample) => (
@@ -205,6 +208,11 @@ export function SourceSidebar({
                     </button>
                   </span>
                 </div>
+                {sample.printProject ? (
+                  <a className="sample-print" href={import.meta.env.BASE_URL + sample.printProject} download>
+                    Download cut sheet and guide
+                  </a>
+                ) : null}
               </article>
             ))}
           </div>
@@ -462,48 +470,60 @@ export function SourceSidebar({
             </button>
           </div>
         </div>
-        {project.foldingSteps.map((step) => {
+        {project.foldingSteps.map((step, index) => {
           const stepStatus = keyframeStatus.get(step.id);
           return (
-            <div
-              key={step.id}
-              className={
-                step.id === frame.activeStepId ? "step-row active" : "step-row"
-              }
-              data-playback-active={
-                step.id === frame.activeStepId ? "true" : "false"
-              }
-              data-playback-playing={playing ? "true" : "false"}
-            >
-              <button
-                type="button"
-                className="step-select"
-                title={step.label}
-                onClick={() => onSelectStep(step.id)}
+            <Fragment key={step.id}>
+              {step.chapter && step.chapter !== project.foldingSteps[index - 1]?.chapter ? (
+                <div className="fold-chapter">
+                  <h3>{step.chapter}</h3>
+                  {project.foldModel?.assembly ? (
+                    <button type="button" className="icon-button" aria-label={`Play ${step.chapter} chapter`}
+                      title={`Play ${step.chapter} chapter`} onClick={() => onPlayChapter(index)}>
+                      <Icon name="play" size={13} />
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              <div
+                className={
+                  step.id === frame.activeStepId ? "step-row active" : "step-row"
+                }
+                data-playback-active={
+                  step.id === frame.activeStepId ? "true" : "false"
+                }
+                data-playback-playing={playing ? "true" : "false"}
               >
-                <Icon name="stack" size={16} />
-                <span>{step.label}</span>
-                {stepStatus ? (
-                  <span
-                    className={
-                      stepStatus.status === "Solved"
-                        ? "step-status solved"
-                        : "step-status non-rigid"
-                    }
-                    aria-label={stepStatus.status}
-                  >
-                    {stepStatus.status === "Non-Rigid" ? (
-                      <Icon name="triangle" size={12} />
-                    ) : null}
-                  </span>
-                ) : null}
-                <strong>
-                  {Math.round(
-                    step.id === frame.activeStepId ? frame.angle : step.angle,
-                  )}deg
-                </strong>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  className="step-select"
+                  title={step.label}
+                  onClick={() => onSelectStep(step.id)}
+                >
+                  <Icon name="stack" size={16} />
+                  <span>{step.label}</span>
+                  {stepStatus ? (
+                    <span
+                      className={
+                        stepStatus.status === "Solved"
+                          ? "step-status solved"
+                          : "step-status non-rigid"
+                      }
+                      aria-label={stepStatus.status}
+                    >
+                      {stepStatus.status === "Non-Rigid" ? (
+                        <Icon name="triangle" size={12} />
+                      ) : null}
+                    </span>
+                  ) : null}
+                  <strong>
+                    {Math.round(
+                      step.id === frame.activeStepId ? frame.angle : step.angle,
+                    )}{step.unit === "percent" ? "%" : "deg"}
+                  </strong>
+                </button>
+              </div>
+            </Fragment>
           );
         })}
         <button

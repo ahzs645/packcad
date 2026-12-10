@@ -212,7 +212,8 @@ export function setActiveFoldAngle(
   project: PackagingProject,
   angle: number,
 ): PackagingProject {
-  const nextAngle = clampNumber(angle, 0, 180);
+  const step = project.foldingSteps.find((item) => item.id === project.activeStepId);
+  const nextAngle = clampNumber(angle, 0, step?.unit === "percent" ? 100 : 180);
   return {
     ...project,
     foldingSteps: project.foldingSteps.map((step) =>

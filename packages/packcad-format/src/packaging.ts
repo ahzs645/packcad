@@ -32,6 +32,8 @@ export type MaterialDefinition = {
 };
 
 export type FoldingStep = {
+  chapter?: string;
+  unit?: "percent";
   id: string;
   label: string;
   angle: number;

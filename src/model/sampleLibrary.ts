@@ -10,9 +10,10 @@ import {
   createVhsSlipcoverProject,
   paperNetSamples,
 } from "@packcad/fold-solver";
-import type { PackagingProject } from "@packcad/format";
+import { importPackCadProject, type PackagingProject } from "@packcad/format";
+import jjaemuCar from "../../packages/fold-solver/src/fixtures/jjaemu-paper-car.packcad.json?raw";
 
-export type PackCadSampleCategory = "packaging" | "paper-solids" | "glue-stick";
+export type PackCadSampleCategory = "packaging" | "paper-solids" | "glue-stick" | "multi-piece";
 
 export type PackCadSampleDefinition = {
   id: string;
@@ -21,6 +22,7 @@ export type PackCadSampleDefinition = {
   source: string;
   description: string;
   details: string;
+  printProject?: string;
 };
 
 export const packCadSampleLibrary: readonly PackCadSampleDefinition[] = [
@@ -88,6 +90,15 @@ export const packCadSampleLibrary: readonly PackCadSampleDefinition[] = [
     description: "The playing-card tuck carton traced from the downloaded generator, including its thumb notch, dust flaps, locking closures, and side-seam glue tab.",
     details: "13 panels · 1 glue flap · 8 keyframes",
   },
+  {
+    id: "jjaemu-paper-car",
+    name: "Jjaemu Paper Car",
+    category: "multi-piece",
+    source: "Adapted from the Jjaemu paper-car sheet",
+    description: "Fold the body strip, nose, rump and wheels, then attach each cutout at its matching mark.",
+    details: "7 pieces · 5 chapters · 6 connections",
+    printProject: "examples/jjaemu-paper-car.packcad.pdf",
+  },
   ...paperNetSamples.map(({ id, name, category, panelCount, tabCount }) => ({
     id,
     name,
@@ -102,6 +113,8 @@ export const packCadSampleLibrary: readonly PackCadSampleDefinition[] = [
 
 export function createPackCadSampleProject(sampleId: string): PackagingProject {
   switch (sampleId) {
+    case "jjaemu-paper-car":
+      return importPackCadProject(jjaemuCar);
     case "live-mailer-box":
       return createMailerBoxProject();
     case "milk-carton":
