@@ -7,7 +7,7 @@ import { artworkImageSources } from "../model/artworkPlacement";
 import { foldScenePositions, type V3 } from "../render/foldSceneBuilder";
 import type { DrawingCamera } from "./camera";
 import { drawFold, type FoldMoment, type PrintedSides } from "./foldDrawing";
-import type { PaperSize } from "./instructionPages";
+import type { PaperSize, ViewerLink } from "./instructionPages";
 import { layoutPages, type LayoutRequest } from "./layoutPages";
 import { pagesToPdf } from "./pdf";
 import { drawingShapes, fitDrawing, type Page } from "./shapes";
@@ -62,11 +62,18 @@ function layOut(request: LayoutRequest): Promise<Page[]> {
   });
 }
 
+/** The viewer beside this app, as a link to print. Null where a reader could not reach it. */
+export function viewerLink(appUrl: string): ViewerLink | undefined {
+  const url = new URL("viewer.html", appUrl);
+  if (url.protocol !== "https:") return undefined;
+  return { shown: `${url.host}${url.pathname}`, url: url.href };
+}
+
 /** The net at true size, then the numbered instructions. */
-export async function instructionsPdf(project: PackagingProject, paper: PaperSize): Promise<Uint8Array> {
+export async function instructionsPdf(project: PackagingProject, paper: PaperSize, viewer?: ViewerLink): Promise<Uint8Array> {
   const artwork = await printOf(project);
   const title = projectTitle(project);
-  const pages = await layOut({ project, title, artwork: sidesOf(artwork), layout: { kind: "booklet", paper } });
+  const pages = await layOut({ project, title, artwork: sidesOf(artwork), layout: { kind: "booklet", paper, viewer } });
   return pagesToPdf(pages, artwork, title);
 }
 

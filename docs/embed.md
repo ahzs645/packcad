@@ -30,7 +30,13 @@ unchanged.
 | `background` | Viewport background as a hex colour (`f4f4f5` or `#f4f4f5`)           | theme   |
 | `theme`      | `light` or `dark`: the toolbar, inset, labels and transport           | `light` |
 | `speed`      | Playback speed: `1` is the editor's pace, `0.5` half as fast (0.1–8)  | `1`     |
+| `guide`      | `1` goes through the written instructions one at a time               | `0`     |
 | `camera`     | `follow` turns to each stage's moving panels; `fixed` stays put        | `follow` |
+
+`guide=1` shows the project's written instructions in place of the transport: one numbered step at a
+time with its text, folded and seen from its own view. It opens on the flat sheet unless `step` is
+given, and folds at 0.4 of `speed`. `controls=0` hides it. Opened as a page of its own with no
+`project`, the viewer asks the reader for a file instead, and guides them through it.
 
 ```html
 <iframe src="packcad/viewer.html?project=../models/bus.packcad.pdf&autoplay=1"></iframe>

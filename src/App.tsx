@@ -558,6 +558,14 @@ export default function App() {
     }
   }, [editor]);
 
+  /** Hands the project as it stands to the viewer page, in a tab of its own. */
+  const followInstructions = useCallback((): void => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(editor.content)], { type: "application/json" }));
+    const page = new URL(`${import.meta.env.BASE_URL}viewer.html`, window.location.href);
+    page.search = new URLSearchParams({ guide: "1", project: url }).toString();
+    if (!window.open(page)) setNotice("Allow pop-ups to follow the instructions in a new tab");
+  }, [editor]);
+
   const copyProjectUrl = useCallback(async (): Promise<void> => {
     const params = new URLSearchParams();
     params.set("project", JSON.stringify(editor.content));
@@ -617,7 +625,7 @@ export default function App() {
           downloadText("packcad-instructions.svg", await drawings.instructionsSvg(snapshot), "image/svg+xml");
         } else if (format === "instructions-pdf") {
           const { embedProjectInPdf } = await import("./model/projectPdf");
-          const pages = await drawings.instructionsPdf(snapshot, drawings.paperForLocale(navigator.language));
+          const pages = await drawings.instructionsPdf(snapshot, drawings.paperForLocale(navigator.language), drawings.viewerLink(new URL(import.meta.env.BASE_URL, window.location.href).href));
           downloadBlob("packcad-instructions.pdf", new Blob(
             [Uint8Array.from(await embedProjectInPdf(pages, snapshot))], { type: "application/pdf" }));
         } else {
@@ -967,6 +975,7 @@ export default function App() {
           onSaveProject={saveProjectFile}
           onSaveDraft={() => void saveAs()}
           onCopyProjectUrl={() => void copyProjectUrl()}
+          onFollowInstructions={followInstructions}
           onOpenDraft={(draft) => void openDraft(draft)}
           onDeleteDraft={(draft) => void deleteDraft(draft)}
           onExport={(format) => void exportProject(format)}

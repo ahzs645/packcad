@@ -8,6 +8,8 @@ import { cropShapes, drawingShapes, fitDrawing, INK, type Box, type Page, type S
 
 /** Width in millimetres of a line of text set at `size` millimetres. */
 export type MeasureText = (text: string, size: number, bold: boolean) => number;
+/** The page's own address as printed, and the one a click on it opens. */
+export type ViewerLink = { shown: string; url: string };
 export type PaperSize = "Letter" | "A4";
 export const PAPER_SIZES: Record<PaperSize, { width: number; height: number }> = {
   Letter: { width: 215.9, height: 279.4 },
@@ -107,12 +109,14 @@ export function stepPage(project: PackagingProject, stepIndex: number, { width, 
  */
 export function layoutInstructions(
   project: PackagingProject,
-  { title, paper = "Letter", artwork, continuous = false, measure }: {
+  { title, paper = "Letter", artwork, continuous = false, viewer, measure }: {
     title: string;
     paper?: PaperSize;
     /** Whether the finished package shows its print; the writer has to hold the image. */
     artwork?: PrintedSides;
     continuous?: boolean;
+    /** Where the reader can follow the steps in 3D. */
+    viewer?: ViewerLink;
     measure: MeasureText;
   },
 ): Page[] {
@@ -157,6 +161,10 @@ export function layoutInstructions(
       { kind: "polygon", points: [[0, 0], [width, 0], [width, pageHeight], [0, pageHeight]], fill: "#ffffff" },
       { kind: "text", at: [MARGIN, MARGIN + 5], text: title, size: 6, bold: true, fill: INK },
       { kind: "text", at: [width - MARGIN, MARGIN + 5], text: "Folding instructions", size: 3.4, align: "right", fill: MUTED },
+      ...(viewer ? [{
+        kind: "text" as const, at: [width - MARGIN, MARGIN + 9] as [number, number], size: 2.8, align: "right" as const, fill: MUTED,
+        text: `To see the steps in 3D, open this PDF at ${viewer.shown}`, href: viewer.url,
+      }] : []),
     ];
     mine.forEach((figure, index) => {
       const column = index % COLUMNS;

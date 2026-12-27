@@ -31,6 +31,8 @@ export type ViewerOptions = {
    * back round to the finished model. "fixed": it stays where it is, as in the editor.
    */
   camera: ViewerCamera;
+  /** Show the written instructions and go through them one at a time, instead of the stage transport. */
+  guide: boolean;
 };
 
 export type ViewerCamera = "follow" | "fixed";
@@ -70,9 +72,10 @@ const speed = (value: string | null): number => {
 
 export function readViewerOptions(search: string): ViewerOptions {
   const params = new URLSearchParams(search);
+  const guide = flag(params.get("guide"), false);
   return {
     projectUrl: params.get("project"),
-    step: params.get("step") ?? "final",
+    step: params.get("step") ?? (guide ? "setup" : "final"),
     autoplay: flag(params.get("autoplay"), false),
     layout: LAYOUTS[params.get("layout") ?? "3d"] ?? "single-3d",
     controls: flag(params.get("controls"), true),
@@ -81,6 +84,7 @@ export function readViewerOptions(search: string): ViewerOptions {
     theme: theme(params.get("theme")) ?? "light",
     speed: speed(params.get("speed")),
     camera: params.get("camera") === "fixed" ? "fixed" : "follow",
+    guide,
   };
 }
 

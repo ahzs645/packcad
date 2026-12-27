@@ -105,11 +105,15 @@ export function stepInstruction(project: PackagingProject, stepIndex: number): S
   return (operation as { instruction?: StepInstruction } | undefined)?.instruction;
 }
 
-export function planInstructions(project: PackagingProject): InstructionStep[] {
+/** `resting` is where the finished package is seen from; finding it takes folding the package, which can be slow. */
+export function planInstructions(
+  project: PackagingProject,
+  { resting: given }: { resting?: ViewAngles } = {},
+): InstructionStep[] {
   const model = project.foldModel;
   if (!model) return [];
   const setup = stepInstruction(project, 0);
-  const resting = setup?.view ?? restingView(model);
+  const resting = setup?.view ?? given ?? restingView(model);
   const steps: InstructionStep[] = [{
     title: setup?.title || "Cut and score",
     text: setup?.text || "Print at 100%. Score the dashed lines, then cut along the solid ones.",

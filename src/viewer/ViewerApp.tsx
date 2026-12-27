@@ -33,6 +33,9 @@ import {
   type ViewerOptions,
   type ViewerTheme,
 } from "./embedProtocol";
+import { guideFor } from "./guide";
+import { GuidePanel } from "./GuidePanel";
+import { OpenFile } from "./OpenFile";
 
 /** How long a looping display holds the finished model before folding it again. */
 const LOOP_HOLD_MS = 2500;
@@ -40,6 +43,10 @@ const LOOP_HOLD_MS = 2500;
 const DRAWN_TIMEOUT_MS = 4000;
 /** At most this often, playback progress is reported to the host. */
 const STATE_INTERVAL_MS = 100;
+/** Written instructions are followed, not just watched, so each stage folds slower than the editor's. */
+const GUIDE_PACE = 0.4;
+/** Opened as a page of its own, the viewer takes a file from the reader; inside a frame the host gives it one. */
+const STANDALONE = window.parent === window;
 
 const post = (event: ViewerEvent): void => {
   if (window.parent !== window) window.parent.postMessage(event, "*");
@@ -53,7 +60,7 @@ async function fetchProject(url: string): Promise<PackagingProject> {
   return projectFromFile(new File([blob], name, { type: blob.type }));
 }
 
-type Loaded = { project: PackagingProject; autoplay: boolean; step: string | number };
+type Loaded = { serial: number; project: PackagingProject; autoplay: boolean; step: string | number; guide: boolean };
 
 export function ViewerApp({ options }: { options: ViewerOptions }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -70,20 +77,52 @@ export function ViewerApp({ options }: { options: ViewerOptions }) {
   }, [theme]);
   const ground = background ?? DEFAULT_BACKGROUND[theme];
 
-  const load = useCallback((url: string, step: string | number, autoplay: boolean): void => {
+  const serial = useRef(0);
+  const [opening, setOpening] = useState(options.projectUrl !== null || !STANDALONE);
+  const show = useCallback((source: Promise<PackagingProject>, rest: Omit<Loaded, "serial" | "project">): void => {
+    const mine = ++serial.current;
     setError(null);
-    fetchProject(url)
-      .then((project) => setLoaded({ project, autoplay, step }))
+    setOpening(true);
+    source
+      .then((project) => {
+        if (mine === serial.current) setLoaded({ serial: mine, project, ...rest });
+      })
       .catch((reason: unknown) => {
+        if (mine !== serial.current) return;
         const message = reason instanceof Error ? reason.message : String(reason);
         setError(message);
         post({ type: "packcad:error", message });
-      });
+      })
+      .finally(() => { if (mine === serial.current) setOpening(false); });
   }, []);
+  const load = useCallback((url: string, step: string | number, autoplay: boolean): void =>
+    show(fetchProject(url), { step, autoplay, guide: options.guide }), [options.guide, show]);
+  const openFile = useCallback((file: File): void =>
+    show(projectFromFile(file), { step: "setup", autoplay: false, guide: true }), [show]);
+
+  // A file dropped anywhere on the page opens, over whatever was there.
+  useEffect(() => {
+    if (!STANDALONE) return undefined;
+    const over = (event: DragEvent): void => {
+      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    };
+    const drop = (event: DragEvent): void => {
+      const file = event.dataTransfer?.files[0];
+      if (!file) return;
+      event.preventDefault();
+      openFile(file);
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+    };
+  }, [openFile]);
 
   useEffect(() => {
     if (options.projectUrl) load(options.projectUrl, options.step, options.autoplay);
-    else setError("No project was given. Open viewer.html?project=<url of a .packcad.json or .packcad.pdf>.");
+    else if (!STANDALONE) setError("No project was given. Open viewer.html?project=<url of a .packcad.json or .packcad.pdf>.");
   }, [load, options]);
 
   // Commands that do not need a project are handled here; the rest by the loaded viewer.
@@ -101,11 +140,14 @@ export function ViewerApp({ options }: { options: ViewerOptions }) {
   }, [load]);
 
   const groundStyle = { "--viewer-ground": ground } as CSSProperties;
+  if (STANDALONE && !opening && (error || !loaded)) {
+    return <div style={{ ...groundStyle, height: "100%" }}><OpenFile error={error} onFile={openFile} /></div>;
+  }
   if (error) return <div className="viewer-message" role="alert" style={groundStyle}>{error}</div>;
-  if (!loaded) return <div className="viewer-message" role="status" style={groundStyle}>Opening the project…</div>;
+  if (!loaded || (STANDALONE && opening)) return <div className="viewer-message" role="status" style={groundStyle}>Opening the project…</div>;
   return (
     <LoadedViewer
-      key={loaded.project.design?.id ?? loaded.project.dieline?.name ?? "project"}
+      key={loaded.serial}
       loaded={loaded}
       layout={layout}
       onLayout={setLayout}
@@ -147,7 +189,10 @@ function LoadedViewer({
       loaded.project.activeStepId,
     ),
   }));
-  const playback = useFoldingPlayback(project, { speed });
+  const guide = useMemo(() => (loaded.guide && controls ? guideFor(loaded.project) : null), [controls, loaded]);
+  const playback = useFoldingPlayback(project, {
+    speed: guide && project.foldModel?.rigidTimeline ? speed * GUIDE_PACE : speed,
+  });
   const settlement = useFoldSettlement(playback.displayedProject, playback.player);
   const [fitNonce, setFitNonce] = useState(0);
   const [, setSceneObject] = useState<Object3D | null>(null);
@@ -173,6 +218,7 @@ function LoadedViewer({
     steps,
     player: playback.player,
     enabled: camera === "follow" && layout !== "single-2d",
+    directions: guide?.directions,
   });
   const { play, pause, seek } = playback;
   const seekTo = useCallback((request: string | number): void => {
@@ -283,7 +329,8 @@ function LoadedViewer({
           setFitNonce((n) => n + 1);
         }}
       />
-      {controls && steps.length > 1 && (
+      {guide ? <GuidePanel guide={guide} playback={playback} /> : null}
+      {!guide && controls && steps.length > 1 && (
         <div className="viewer-transport" role="toolbar" aria-label="Folding">
           <button
             type="button"

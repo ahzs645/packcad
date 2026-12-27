@@ -12,6 +12,7 @@ import type { FoldingStep, PackagingProject } from "@packcad/format";
 
 export type FoldingPlayerState = {
   playing: boolean;
+  /** The stage to stop after, when only part of the timeline is played. */
   chapterEndIndex?: number;
   stepIndex: number;
   progress: number;
@@ -215,6 +216,36 @@ export function startFoldingChapter(project: PackagingProject, firstIndex: numbe
   };
 }
 
+/**
+ * Play stages `first` to `last` and stop, with everything before them folded. A rigid timeline can
+ * start anywhere. The iterative solver folds each stage from the shape the one before it reached,
+ * so past the first stage it needs `from`, the player as it finished stage `first - 1`; without it
+ * there is nothing to start from, and the result is null.
+ */
+export function startFoldingRange(
+  project: PackagingProject,
+  first: number,
+  last: number,
+  { speed = 1, from }: { speed?: number; from?: FoldingPlayerState } = {},
+): FoldingPlayerState | null {
+  const model = project.foldModel;
+  if (!model || first < 1 || last < first || last >= project.foldingSteps.length) return null;
+  const start = {
+    ...freshSourceReplay(project, createFoldingPlayer(project, { speed })),
+    stepIndex: first,
+    chapterEndIndex: last,
+  };
+  if (model.rigidTimeline) return { ...start, positions: solveRigidFoldTimeline(model, first, 0).positions };
+  if (first === 1) return start;
+  if (!from?.finished || from.stepIndex !== first - 1 || !from.positions) return null;
+  return {
+    ...start,
+    positions: from.positions,
+    branchSigns: from.branchSigns,
+    priorTargetAngles: from.priorTargetAngles,
+  };
+}
+
 export function pauseFoldingPlayer(player: FoldingPlayerState): FoldingPlayerState {
   return { ...player, playing: false };
 }
@@ -322,7 +353,7 @@ function advanceSourceReplayStep(
   if (!converged) return common;
 
   const priorTargetAngles = appendPriorTargets(player.priorTargetAngles, keyframe);
-  const last = project.foldingSteps.length - 1;
+  const last = player.chapterEndIndex ?? project.foldingSteps.length - 1;
   if (stepIndex >= last) {
     return {
       ...common,

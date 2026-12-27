@@ -33,6 +33,13 @@ Choose a PDF that matches the open project. PackCAD does not compare the printed
 the fold model or regenerate those pages. If you later edit the visible PDF in another program,
 that does not update its attached project.
 
+### Follow a PDF's instructions in 3D
+
+`viewer.html`, opened with no `project` in its address, takes a project PDF from the reader and goes
+through its written instructions one step at a time. The wording, views and grouping are the
+`instruction` on each folding operation; a step without one gets the automatic text and view that the
+printed pages use. The file is read in the browser and is not uploaded.
+
 ### Open a project PDF
 
 **Open Project…** and drag-and-drop accept both PDF and JSON project files. Opening a valid

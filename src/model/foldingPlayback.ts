@@ -5,6 +5,7 @@ import {
   pauseFoldingPlayer,
   startFoldingPlayer,
   startFoldingChapter,
+  startFoldingRange,
   type FoldingPlayerFrame,
   type FoldingPlayerState,
 } from "@packcad/fold-solver";
@@ -39,6 +40,8 @@ export type FoldingPlayback = {
   progress: number;
   play: () => void;
   playChapter: (firstIndex: number) => void;
+  /** Fold stages `first` to `last` and stop; goes straight to the end of `last` where it cannot play them. */
+  playRange: (first: number, last: number) => void;
   pause: () => void;
   seek: (stepId: string) => void;
 };
@@ -57,6 +60,8 @@ export function useFoldingPlayback(
     activeStepId: project.activeStepId,
   });
   projectRef.current = project;
+  // Where each stage played so far ended, for the solver that can only fold on from there.
+  const endsRef = useRef<{ model: unknown; at: Map<number, FoldingPlayerState> }>({ model: null, at: new Map() });
 
   const replacePlayer = useCallback((next: FoldingPlayerState): void => {
     playerRef.current = next;
@@ -92,6 +97,11 @@ export function useFoldingPlayback(
         deltaMs,
       );
       replacePlayer(next);
+      const model = projectRef.current.foldModel;
+      if (next.finished && model) {
+        if (endsRef.current.model !== model) endsRef.current = { model, at: new Map() };
+        endsRef.current.at.set(next.stepIndex, next);
+      }
       if (next.playing) frameId = window.requestAnimationFrame(tick);
     };
     frameId = window.requestAnimationFrame(tick);
@@ -117,6 +127,13 @@ export function useFoldingPlayback(
       activeStepId: stepId,
     }, { speed }));
   }, [replacePlayer, speed]);
+  const playRange = useCallback((first: number, last: number): void => {
+    const current = projectRef.current;
+    const from = endsRef.current.model === current.foldModel ? endsRef.current.at.get(first - 1) : undefined;
+    const next = startFoldingRange(current, first, last, { speed, from });
+    if (next) replacePlayer(next);
+    else if (current.foldingSteps[last]) seek(current.foldingSteps[last].id);
+  }, [replacePlayer, seek, speed]);
   const frame = getFoldingPlayerFrame(project, player);
 
   return {
@@ -126,6 +143,7 @@ export function useFoldingPlayback(
     progress: foldingPlaybackProgress(project, frame),
     play,
     playChapter,
+    playRange,
     pause,
     seek,
   };

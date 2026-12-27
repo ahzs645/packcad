@@ -11,6 +11,7 @@ import {
   lineTo,
   moveTo,
   PDFDocument,
+  PDFString,
   popGraphicsState,
   pushGraphicsState,
   rgb,
@@ -132,6 +133,14 @@ export async function pagesToPdf(
             const width = font.widthOfTextAtSize(text, size);
             const back = shape.align === "right" ? width : shape.align === "center" ? width / 2 : 0;
             sheet.drawText(text, { x: at.x - back, y: at.y, size, font, color: ink(shape.fill) });
+            if (shape.href) {
+              const x = at.x - back;
+              sheet.node.addAnnot(document.context.register(document.context.obj({
+                Type: "Annot", Subtype: "Link", Border: [0, 0, 0],
+                Rect: [x, at.y - size * 0.3, x + width, at.y + size],
+                A: { Type: "Action", S: "URI", URI: PDFString.of(encodeURI(decodeURI(shape.href))) },
+              })));
+            }
           }
           sheet.pushOperators(...start, setLineCap(LineCapStyle.Round), setLineJoin(LineJoinStyle.Round));
           break;

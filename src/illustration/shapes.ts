@@ -9,7 +9,7 @@ export type Shape =
   | { kind: "line"; points: P2[]; stroke: string; width: number; dash?: [number, number]; group?: string }
   | { kind: "circle"; at: P2; radius: number; fill: string; group?: string }
   | { kind: "image"; side: "front" | "back"; matrix: Affine; clip: P2[] | null; group?: string }
-  | { kind: "text"; at: P2; text: string; size: number; bold?: boolean; align?: "left" | "center" | "right"; fill: string; group?: string };
+  | { kind: "text"; at: P2; text: string; size: number; bold?: boolean; align?: "left" | "center" | "right"; fill: string; /** A web address the text opens. */ href?: string; group?: string };
 
 export type Page = { width: number; height: number; shapes: Shape[]; /** Everything is cut off outside this. */ crop?: Box };
 

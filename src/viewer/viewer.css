@@ -157,3 +157,139 @@
     height: 84px;
   }
 }
+
+/* The written instructions, in place of the transport. */
+.viewer-guide {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--viewer-chrome-line);
+  background: var(--viewer-chrome);
+  color: var(--viewer-ink);
+}
+
+.viewer-guide-number {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--viewer-ink);
+  color: var(--viewer-chrome);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.viewer-guide-copy {
+  /* Two lines of text, so the model above does not jump as the steps change. */
+  min-height: 92px;
+}
+
+.viewer-guide-copy h1 {
+  margin: 2px 0 4px;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.viewer-guide-copy p {
+  max-width: 68ch;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.viewer-guide-copy small,
+.viewer-open small {
+  color: var(--viewer-ink-muted);
+  font-size: 12px;
+}
+
+.viewer-guide-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.viewer-guide-actions button,
+.viewer-open button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--viewer-chrome-line);
+  border-radius: 8px;
+  background: var(--viewer-chrome);
+  color: var(--viewer-ink);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.viewer-guide-actions button.primary,
+.viewer-open button.primary {
+  border-color: var(--viewer-ink);
+  background: var(--viewer-ink);
+  color: var(--viewer-chrome);
+  font-weight: 600;
+}
+
+.viewer-guide-actions button:disabled {
+  opacity: 0.4;
+}
+
+.viewer-open {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 14px;
+  height: 100%;
+  padding: 24px;
+  background: var(--viewer-ground);
+  color: var(--viewer-ink);
+  text-align: center;
+}
+
+.viewer-open h1,
+.viewer-open p {
+  margin: 0;
+}
+
+.viewer-open h1 {
+  font-size: 24px;
+}
+
+.viewer-open p {
+  max-width: 46ch;
+  line-height: 1.45;
+}
+
+.viewer-open .viewer-open-error {
+  color: #b42318;
+}
+
+:root[data-theme="dark"] .viewer-open .viewer-open-error {
+  color: #f5a397;
+}
+
+@media (max-width: 720px) {
+  .viewer-guide {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .viewer-guide-copy {
+    min-height: 104px;
+  }
+
+  .viewer-guide-actions {
+    grid-column: 1 / -1;
+  }
+
+  .viewer-guide-actions button {
+    flex: 1;
+  }
+}

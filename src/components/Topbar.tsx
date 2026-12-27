@@ -38,6 +38,7 @@ interface TopbarProps {
   onSaveProject: () => void;
   onSaveDraft: () => void;
   onCopyProjectUrl: () => void;
+  onFollowInstructions: () => void;
   onOpenDraft: (draft: LocalDocumentMetadata) => void;
   onDeleteDraft: (draft: LocalDocumentMetadata) => void;
   onExport: (format: ExportFormat) => void;
@@ -66,6 +67,7 @@ export function Topbar({
   onSaveProject,
   onSaveDraft,
   onCopyProjectUrl,
+  onFollowInstructions,
   onOpenDraft,
   onDeleteDraft,
   onExport,
@@ -179,6 +181,10 @@ export function Topbar({
                 </div>
               ))}
               <span className="menu-label">INSTRUCTIONS</span>
+              <button type="button" role="menuitem" title="Go through the written steps one at a time, in a new tab"
+                onClick={() => choose(onFollowInstructions)}>
+                Follow Instructions in 3D...
+              </button>
               {([
                 ["instructions-pdf", "Export Net + Instructions PDF..."],
                 ["instructions-svg", "Export Instructions SVG..."],

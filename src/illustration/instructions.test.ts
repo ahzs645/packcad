@@ -6,7 +6,7 @@ import { createCommandRegistry } from "../model/commands";
 import { embedProjectInPdf, projectFromPdfBytes } from "../model/projectPdf";
 import { createPackCadSampleProject } from "../model/sampleLibrary";
 import { cameraFromAngles } from "./camera";
-import { instructionsPdf, instructionsSvg, paperForLocale, shownViewSvg } from "./exports";
+import { instructionsPdf, instructionsSvg, paperForLocale, shownViewSvg, viewerLink } from "./exports";
 import { describeKeyframe, planInstructions, stepInstruction } from "./instructionSteps";
 import { layoutNet } from "./netPages";
 import type { P2 } from "./hiddenLine";
@@ -93,6 +93,18 @@ describe("exports", () => {
     const shipped = await projectFromPdfBytes(readFileSync("public/examples/canada-post-mailbox.packcad.pdf"));
     expect(shipped.foldModel?.verticesCoords).toEqual(mailbox.foldModel!.verticesCoords);
     expect(planInstructions(shipped)).toEqual(planInstructions(mailbox));
+  });
+
+  it("prints where to follow the steps in 3D, as a link, and still opens again", async () => {
+    const link = viewerLink("https://example.org/packcad/")!;
+    expect(link).toEqual({ shown: "example.org/packcad/viewer.html", url: "https://example.org/packcad/viewer.html" });
+    const bytes = await embedProjectInPdf(await instructionsPdf(mailbox, "A4", link), mailbox);
+    const document = await PDFDocument.load(bytes);
+    const links = document.getPages().map((page) => page.node.Annots()?.size() ?? 0);
+    expect(links).toEqual([0, 1]);
+    expect(planInstructions(await projectFromPdfBytes(bytes))).toEqual(planInstructions(mailbox));
+    // Nobody else can reach an app running on this machine.
+    expect(viewerLink("http://127.0.0.1:5199/")).toBeUndefined();
   });
 
   it("writes the steps as one SVG of lines and text", async () => {

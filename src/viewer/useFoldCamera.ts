@@ -81,12 +81,18 @@ export function useFoldCamera({
   steps,
   player,
   enabled,
+  directions,
 }: {
   viewport: Viewport | null;
   model: FoldModel | null | undefined;
   steps: readonly FoldingStep[];
   player: FoldingPlayerState;
   enabled: boolean;
+  /**
+   * Where to look from at each stage, where that is chosen and not planned, with the finished
+   * model's view under "final". They hold for a model the planner cannot solve ahead, too.
+   */
+  directions?: ReadonlyMap<number | "final", V3>;
 }): void {
   const plan = useRef<{ model: unknown; steps: unknown; shots: FoldShotPlan | null } | null>(null);
   const shown = useRef<string | null>(null);
@@ -137,13 +143,15 @@ export function useFoldCamera({
       };
     }
     const shots = plan.current?.shots;
-    if (!shots) return;
+    if (!shots && !directions) return;
 
-    const key = ended && finished ? "final" : `step:${stepIndex}`;
+    const last = stepIndex >= steps.length - 1;
+    const key = ended && finished && last ? "final" : `step:${stepIndex}`;
     if (key === shown.current) return;
     shown.current = key;
-    const shot = key === "final" ? shots.final : shots.steps[stepIndex];
-    if (!shot) return;
+    const planned = key === "final" ? shots?.final : shots?.steps[stepIndex];
+    const direction = directions?.get(key === "final" ? "final" : stepIndex);
+    if (!planned && !direction) return;
     const stageMs = STAGE_MS / Math.max(0.1, speed);
     const duration = key === "final"
       ? FINAL_TURN_MS
@@ -151,7 +159,9 @@ export function useFoldCamera({
 
     const startState = viewport.camera.getState();
     const from = poseOf(startState);
-    const to = poseFor(viewport, shot, from.distance);
+    const to = planned
+      ? poseFor(viewport, direction ? { ...planned, direction } : planned, from.distance)
+      : { ...from, direction: direction! };
     const view = viewport.renderer.domElement.ownerDocument.defaultView ?? window;
     const begin = view.performance.now();
     cancelAnimationFrame(motion.current);
@@ -162,5 +172,5 @@ export function useFoldCamera({
       motion.current = t < 1 ? view.requestAnimationFrame(tick) : 0;
     };
     motion.current = view.requestAnimationFrame(tick);
-  }, [enabled, finished, model, playing, speed, stepIndex, steps, viewport]);
+  }, [directions, enabled, finished, model, playing, speed, stepIndex, steps, viewport]);
 }

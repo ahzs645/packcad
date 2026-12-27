@@ -17,6 +17,7 @@ describe("viewer options", () => {
         theme: "dark",
         speed: 0.5,
         camera: "fixed",
+      guide: false,
       });
   });
 

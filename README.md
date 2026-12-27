@@ -101,6 +101,19 @@ exactly where a nearer panel covers it, so they stay sharp at any size. Paper th
 `scripts/generate-canada-post-mailbox.py` rebuilds it from the SketchUp file it came from.
 [Download its net and instructions](public/examples/canada-post-mailbox.packcad.pdf)
 
+### Following them in 3D
+
+A PDF from PackCAD carries its project, so it can be opened again as instructions that move:
+
+- Open `viewer.html` beside the app and choose or drop the PDF. It goes through the same numbered
+  steps, with the same wording and views, folding one step at a time. The file stays on the device.
+- **File → Follow Instructions in 3D…** does the same for the project you have open.
+- **File → Add project to PDF…** puts the project, instructions included, into a PDF made elsewhere,
+  such as artwork from Illustrator. Open the matching project first; the net is not read off the page.
+- The instruction pages print the viewer's address as a link when the app is served over HTTPS.
+
+A PDF saved again by another program, or printed to a new one, may lose the project.
+
 ## Reopenable PDF projects
 
 - **File → Export PDF Project…** exports the tiled dieline with the complete editable project

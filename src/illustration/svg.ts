@@ -24,9 +24,11 @@ export function pageToSvg(page: Page, artwork: ArtworkHrefs = { front: null, bac
           shape.dash ? ` stroke-dasharray="${shape.dash.map(n).join(" ")}"` : ""}/>`;
       case "circle":
         return `<circle cx="${n(shape.at[0])}" cy="${n(shape.at[1])}" r="${n(shape.radius)}" fill="${shape.fill}"/>`;
-      case "text":
-        return `<text x="${n(shape.at[0])}" y="${n(shape.at[1])}" font-size="${n(shape.size)}"${shape.bold ? ' font-weight="700"' : ""}${
+      case "text": {
+        const text = `<text x="${n(shape.at[0])}" y="${n(shape.at[1])}" font-size="${n(shape.size)}"${shape.bold ? ' font-weight="700"' : ""}${
           shape.align && shape.align !== "left" ? ` text-anchor="${shape.align === "center" ? "middle" : "end"}"` : ""} fill="${shape.fill}">${escape(shape.text)}</text>`;
+        return shape.href ? `<a href="${escape(shape.href)}">${text}</a>` : text;
+      }
       case "image": {
         if (!artwork[shape.side]) return "";
         used.add(shape.side);
