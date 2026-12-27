@@ -30,8 +30,9 @@ import { Inspector } from "./components/Inspector";
 import { Icon } from "./components/Icon";
 import { PreferencesDialog } from "./components/PreferencesDialog";
 import { SourceSidebar } from "./components/SourceSidebar";
-import { Topbar, type OpenMenu } from "./components/Topbar";
+import { Topbar, type ExportFormat, type OpenMenu } from "./components/Topbar";
 import { ViewportWorkspace } from "./components/ViewportWorkspace";
+import { anglesFromDirection, cameraFromViewport } from "./illustration/camera";
 import { foldModelToDrawing } from "./model/drawing";
 import { useFoldingPlayback } from "./model/foldingPlayback";
 import { projectFromUnknown } from "./model/projectImport";
@@ -571,7 +572,7 @@ export default function App() {
   }, [editor.content]);
 
   const exportProject = useCallback(async (
-    format: "svg" | "gltf" | "dxf" | "hpgl" | "pdf" | "png",
+    format: ExportFormat,
   ): Promise<void> => {
     const snapshot = editor.content;
     const model = snapshot.foldModel;
@@ -601,6 +602,40 @@ export default function App() {
         );
       }
       setNotice("Exported 3D model");
+      return;
+    }
+    if (format === "instructions-pdf" || format === "instructions-svg" || format === "view-svg") {
+      setImportNotice(null);
+      if (format === "view-svg" && !renderViewport) {
+        setNotice("Switch to the 3D view before exporting");
+        return;
+      }
+      setNotice(format === "view-svg" ? "Drawing the view…" : "Drawing the instructions…");
+      try {
+        const drawings = await import("./illustration/exports");
+        if (format === "instructions-svg") {
+          downloadText("packcad-instructions.svg", await drawings.instructionsSvg(snapshot), "image/svg+xml");
+        } else if (format === "instructions-pdf") {
+          const { embedProjectInPdf } = await import("./model/projectPdf");
+          const pages = await drawings.instructionsPdf(snapshot, drawings.paperForLocale(navigator.language));
+          downloadBlob("packcad-instructions.pdf", new Blob(
+            [Uint8Array.from(await embedProjectInPdf(pages, snapshot))], { type: "application/pdf" }));
+        } else {
+          const { camera, controls } = renderViewport!.camera;
+          downloadText("packcad-view.svg", await drawings.shownViewSvg(foldingPlayback.displayedProject, {
+            camera: cameraFromViewport(camera, controls.target),
+            solved: foldingPlayback.player.positions ?? sharedSettlement.data?.positions ?? null,
+            artwork: preferences.panelColorMode === "artwork",
+          }), "image/svg+xml");
+        }
+        setNotice(format === "view-svg" ? "Exported 3D view" : "Exported instructions");
+      } catch (error) {
+        setNotice("");
+        setImportNotice({
+          kind: "error",
+          message: `Could not draw the ${format === "view-svg" ? "view" : "instructions"}${error instanceof Error ? `: ${error.message}` : "."}`,
+        });
+      }
       return;
     }
     if (format === "pdf") {
@@ -640,7 +675,7 @@ export default function App() {
       if (blob) downloadBlob("packcad-dieline.png", blob);
     }
     setNotice(`Exported ${format.toUpperCase()}`);
-  }, [editor, sceneObject]);
+  }, [editor, foldingPlayback, preferences.panelColorMode, renderViewport, sceneObject, sharedSettlement.data]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1051,6 +1086,14 @@ export default function App() {
             pauseAndExecute("pipeline.renameOperation", { operationId, name })}
           onSetChapter={(operationId, chapter) =>
             pauseAndExecute("pipeline.setChapter", { operationId, chapter })}
+          onSetInstruction={(operationId, patch) =>
+            pauseAndExecute("pipeline.setInstruction", { operationId, patch })}
+          onCaptureView={() => {
+            if (!renderViewport) return null;
+            const { camera, controls } = renderViewport.camera;
+            const { x, y, z } = camera.position.clone().sub(controls.target);
+            return anglesFromDirection([x, y, z]);
+          }}
           onToggleConnection={(operationId, connectionId) =>
             pauseAndExecute("pipeline.toggleConnection", { operationId, connectionId })}
           onSetTargetAngle={(operationId, angleDegrees, groupIndex) =>

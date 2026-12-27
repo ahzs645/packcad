@@ -18,6 +18,7 @@ describe("PackCAD sample library", () => {
       "vhs-slipcover",
       "betamax-slipcover",
       "card-deck-box",
+      "canada-post-mailbox",
       "jjaemu-paper-car",
       ...paperNetSamples.map((sample) => sample.id),
     ]);
@@ -39,6 +40,7 @@ describe("PackCAD sample library", () => {
     ["vhs-slipcover", "VHS Slipcover", 64, 9],
     ["betamax-slipcover", "Betamax Slipcover", 16, 7],
     ["card-deck-box", "Playing Card Tuck Box", 64, 13],
+    ["canada-post-mailbox", "Canada Post Mailbox", 42, 14],
   ] as const)(
     "loads %s with its source geometry",
     (sampleId, designName, vertices, faces) => {

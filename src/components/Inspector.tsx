@@ -5,13 +5,16 @@ import {
   type OrigamiSimulationOperation,
   type PackagingProject,
   type PanelId,
+  type StepInstruction,
 } from "@packcad/format";
+import type { ViewAngles } from "../illustration/camera";
 import { artworkPlacementForFace } from "../model/artworkPlacement";
 import type { UiPreferences } from "../model/uiPreferences";
 import { foldEdgeId } from "../render/foldLineInteraction";
 import type { FoldDiagnostics } from "../render/foldSettlement";
 import type { FoldStatusState } from "../render/foldStatus";
 import { Icon } from "./Icon";
+import { InstructionEditor } from "./InstructionEditor";
 
 interface InspectorProps {
   open: boolean;
@@ -25,6 +28,9 @@ interface InspectorProps {
   onSetFixedPanel: (panelId: PanelId | null) => void;
   onRenameOperation: (operationId: string, name: string) => void;
   onSetChapter: (operationId: string, chapter: string) => void;
+  onSetInstruction: (operationId: string, patch: Partial<StepInstruction>) => void;
+  /** Where the 3D view is looking from now, or null when it is not open. */
+  onCaptureView: () => ViewAngles | null;
   onToggleConnection: (operationId: string, connectionId: string) => void;
   onSetTargetAngle: (
     operationId: string,
@@ -95,6 +101,8 @@ export function Inspector({
   onSetFixedPanel,
   onRenameOperation,
   onSetChapter,
+  onSetInstruction,
+  onCaptureView,
   onToggleConnection,
   onSetTargetAngle,
   onSetEnforcePrior,
@@ -122,6 +130,10 @@ export function Inspector({
       operation.id === displayedActiveStepId
       && operation.type === "OPERATION_ORIGAMI_SIMULATION",
   ) ?? null;
+  const activeStepIndex = Math.max(0, project.foldingSteps.findIndex((step) => step.id === displayedActiveStepId));
+  const instructionOperationId = activeOperation?.id ?? (activeStepIndex === 0
+    ? project.design?.operations.find((operation) => operation.enabled && operation.type === "OPERATION_FOLDING_SETUP")?.id
+    : undefined);
   const activeKeyframe = project.foldModel?.keyframes.find(
     (keyframe) => keyframe.id === activeOperation?.id,
   ) ?? null;
@@ -437,6 +449,16 @@ export function Inspector({
             </p>
           </div>
         </div>
+      ) : null}
+
+      {instructionOperationId ? (
+        <InstructionEditor
+          project={project}
+          stepIndex={activeStepIndex}
+          operationId={instructionOperationId}
+          onChange={onSetInstruction}
+          onCaptureView={onCaptureView}
+        />
       ) : null}
 
       <div className="inspector-card">

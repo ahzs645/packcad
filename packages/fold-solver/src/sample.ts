@@ -3,6 +3,7 @@ import milkCartonFixture from "./fixtures/milkCarton.packcad.json";
 import curvedBoxFixture from "./fixtures/curvedBox.packcad.json";
 import pillowBoxFixture from "./fixtures/pillowBox.packcad.json";
 import sideLoadVhsFixture from "./fixtures/sideLoadVhs.packcad.json";
+import canadaPostMailboxFixture from "./fixtures/canadaPostMailbox.packcad.json";
 import {
   packCadProjectToProject,
   type PackCadProjectFile,
@@ -31,4 +32,9 @@ export function createPillowBoxProject(): PackagingProject {
 
 export function createSideLoadVhsProject(): PackagingProject {
   return packCadProjectToProject(sideLoadVhsFixture as PackCadProjectFile);
+}
+
+/** Built from a SketchUp model by scripts/generate-canada-post-mailbox.py. */
+export function createCanadaPostMailboxProject(): PackagingProject {
+  return packCadProjectToProject(canadaPostMailboxFixture as PackCadProjectFile);
 }

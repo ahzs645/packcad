@@ -76,6 +76,31 @@ The illustrated A4 cut sheet has paired seam numbers, mountain and valley scores
 assembly instructions on page two. Print page one at 100%.
 [Preview the assembled car](public/examples/jjaemu-paper-car.png) · [Download the printable project](public/examples/jjaemu-paper-car.packcad.pdf)
 
+## Printed instructions and vector views
+
+These are drawn from the fold model itself, so changing a step changes its picture.
+
+- **File → Export Net + Instructions PDF…** writes the net at true size with its print, then a
+  numbered drawing for each folding step. Letter or A4 follows the browser's locale, and a net too
+  large for one sheet is tiled. The project is embedded, so the PDF opens and folds in PackCAD.
+- **File → Export Instructions SVG…** puts every step on one sheet to edit elsewhere.
+- **File → Export 3D View as SVG…** draws what the 3D view shows, from its camera, at the current
+  moment of the folding.
+
+Any project works as it is: headings come from the step names, wording from the creases, views from
+where the moving panels are, and arrows from the paths they take. To change a step, choose it and
+open **View → Inspector → Printed Instruction**. It sets the heading, the text, the view (**Use 3D
+view** takes the one on screen), how far through the step it is drawn, whether it is a close-up,
+and whether it is drawn as part of the step before. The live preview needs a hinged model.
+These choices are saved with the project as `instruction` on each folding operation.
+
+The lines are not traced from a rendered picture. `src/illustration/hiddenLine.ts` cuts each edge
+exactly where a nearer panel covers it, so they stay sharp at any size. Paper thickness is not drawn.
+
+**Sample Library → Canada Post Mailbox** has its own wording and views for every step.
+`scripts/generate-canada-post-mailbox.py` rebuilds it from the SketchUp file it came from.
+[Download its net and instructions](public/examples/canada-post-mailbox.packcad.pdf)
+
 ## Reopenable PDF projects
 
 - **File → Export PDF Project…** exports the tiled dieline with the complete editable project

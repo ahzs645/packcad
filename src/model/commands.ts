@@ -9,6 +9,7 @@ import type {
   PackagingProject,
   PanelId,
   RenderMode,
+  StepInstruction,
   ViewMode,
 } from "@packcad/format";
 import {
@@ -40,6 +41,7 @@ import {
   moveOperation,
   renameOperation,
   setOperationChapter,
+  setStepInstruction,
   toggleKeyframeConnection,
   setOperationCreaseAngle,
   setOperationEnabled,
@@ -137,6 +139,8 @@ export function createCommandRegistry(): CommandRegistry<PackagingProject> {
 
   add(command<{ operationId: string; chapter: string }>("pipeline.setChapter", "Name chapter", ["operationId", "chapter"], (project, p) =>
     setOperationChapter(project, p.operationId, p.chapter)));
+  add(command<{ operationId: string; patch: Partial<StepInstruction> }>("pipeline.setInstruction", "Edit printed instruction", ["operationId", "patch"], (project, p) =>
+    setStepInstruction(project, p.operationId, p.patch)));
   add(command<{ operationId: string; connectionId: string }>("pipeline.toggleConnection", "Assign piece connection", ["operationId", "connectionId"], (project, p) =>
     toggleKeyframeConnection(project, p.operationId, p.connectionId)));
   add(command<{ design: PackCadDesign }>("pipeline.applyDesign", "Apply design", ["design"], (project, params) =>

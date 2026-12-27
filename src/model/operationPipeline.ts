@@ -11,8 +11,9 @@ import type {
   PackCadDesign,
   PackCadOperation,
   PackagingProject,
+  StepInstruction,
 } from "@packcad/format";
-import { deriveFromDesign } from "@packcad/format";
+import { deriveFromDesign, parseStepInstruction } from "@packcad/format";
 
 function cloneDesign(design: PackCadDesign): PackCadDesign {
   return {
@@ -96,6 +97,23 @@ export function setOperationChapter(project: PackagingProject, operationId: stri
   if (!project.design?.operations.some((op) => op.id === operationId && op.type === "OPERATION_ORIGAMI_SIMULATION")) return project;
   return withOperations({ ...project, activeStepId: operationId }, (operations) => operations.map((op) =>
     op.id === operationId && op.type === "OPERATION_ORIGAMI_SIMULATION" ? { ...op, chapter } : op));
+}
+
+/** Changes what the printed instructions say or show for a step. An undefined or empty field goes back to automatic. */
+export function setStepInstruction(
+  project: PackagingProject,
+  operationId: string,
+  patch: Partial<StepInstruction>,
+): PackagingProject {
+  const operation = project.design?.operations.find((op) => op.id === operationId);
+  if (operation?.type !== "OPERATION_ORIGAMI_SIMULATION" && operation?.type !== "OPERATION_FOLDING_SETUP") return project;
+  return withOperations(project, (operations) => operations.map((op) => {
+    if (op.id !== operationId) return op;
+    const { instruction, ...rest } = op as PackCadOperation & { instruction?: StepInstruction };
+    const merged = Object.fromEntries(Object.entries({ ...instruction, ...patch }).filter(([, value]) => value !== ""));
+    const next = parseStepInstruction(merged);
+    return (next ? { ...rest, instruction: next } : rest) as PackCadOperation;
+  }));
 }
 
 /** A mount joins once. Assigning it to a new stage moves it from the old one. */

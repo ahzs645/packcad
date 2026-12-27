@@ -27,6 +27,18 @@ export type FoldTimelineSolve = {
 const MAX_SOLVER_ITERATIONS = 250;
 const timelineCache = new WeakMap<FoldModel, Map<string, FoldTimelineSolve>>();
 
+/** Everything a stage hands to the next one. */
+type FinishedStage = {
+  positions: Vec3[];
+  priorTargets: Record<number, number>;
+  branchSigns: FoldBranchSigns;
+};
+/**
+ * Each model's stages, solved in full, in order. A stage always starts from the finished one before
+ * it, so a later request for any moment past it need not solve up to it again.
+ */
+const finishedStages = new WeakMap<FoldModel, FinishedStage[]>();
+
 function flatPositions(model: FoldModel): Vec3[] {
   return model.verticesCoords.map(([x, y]) => [x, y, 0]);
 }
@@ -166,7 +178,12 @@ export function solveFoldTimeline(
   let maxEdgeError = 0;
   let maxAngleErrorDeg = 0;
 
-  for (let index = 0; index <= activeKeyframe; index += 1) {
+  const finished = finishedStages.get(model) ?? [];
+  if (!finishedStages.has(model)) finishedStages.set(model, finished);
+  const resume = Math.min(finished.length, activeKeyframe);
+  if (resume > 0) ({ positions, priorTargets, branchSigns } = finished[resume - 1]);
+
+  for (let index = resume; index <= activeKeyframe; index += 1) {
     const original = model.keyframes[index];
     if (!original) break;
     if (index === activeKeyframe && ratio <= 0.001) break;
@@ -195,6 +212,7 @@ export function solveFoldTimeline(
     maxAngleErrorDeg = solved.maxAngleErrorDeg;
     if (index < activeKeyframe || ratio >= 0.999) {
       priorTargets = appendPriorTargets(priorTargets, original);
+      if (index === finished.length) finished.push({ positions, priorTargets, branchSigns });
     }
   }
 

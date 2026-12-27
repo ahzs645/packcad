@@ -1,7 +1,7 @@
 import type { Drawing } from "@atelier/io";
 import type { FoldModel } from "@packcad/format";
 
-function millimetresPerUnit(unit: string): number {
+export function millimetresPerUnit(unit: string): number {
   if (unit === "in") return 25.4;
   if (unit === "cm") return 10;
   if (unit === "px") return 25.4 / 72;
@@ -31,13 +31,15 @@ export function foldModelToDrawing(model: FoldModel): Drawing {
         style: { color: "#c83f36", width: 0.25, dashed: true },
       },
     ],
-    polys: model.edgesVertices.map(([a, b], edgeIndex) => ({
+    // A flat ("F") crease is a soft bend the net leaves unscored, such as a locking tongue's.
+    polys: model.edgesVertices.flatMap(([a, b], edgeIndex) => (
+      model.edgesAssignment[edgeIndex] === "F" && model.edgeFaces[edgeIndex]?.length === 2 ? [] : [{
       pts: [points[a], points[b]],
       closed: false,
       layer: model.edgeFaces[edgeIndex]?.length === 1 ? "cut"
         : model.assembly && model.edgesAssignment[edgeIndex] === "M" ? "mountain"
         : model.assembly && model.edgesAssignment[edgeIndex] === "V" ? "valley" : "crease",
-    })),
+    }])),
     texts: (model.seamLabels ?? []).map(({ seam, label, x, y }) => ({
       text: label ?? String(seam), at: { x: x * scale, y: y * scale }, sizeMm: 2.8, layer: "seams",
     })),

@@ -1399,6 +1399,13 @@ footer a {
 .chapter-connections label { display: flex; align-items: center; gap: 6px; }
 .chapter-connections input[type="checkbox"] { width: auto; }
 
+.instruction-editor textarea { width: 100%; resize: vertical; }
+.instruction-editor .checkbox-label { display: flex; align-items: center; gap: 6px; }
+.instruction-editor input[type="checkbox"] { width: auto; }
+.instruction-editor input[type="range"] { width: 100%; }
+.instruction-preview { display: block; width: 100%; background: #fff; border: 1px solid #e4e4e7; border-radius: 6px; }
+.instruction-view { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 7px; font-size: 12px; }
+
 .keyframe-constraints {
   display: flex;
   flex-direction: column;

@@ -12,6 +12,10 @@ import {
 } from "../render/foldViewSettings";
 import { Icon } from "./Icon";
 
+export type ExportFormat =
+  | "svg" | "gltf" | "dxf" | "hpgl" | "pdf" | "png"
+  | "instructions-pdf" | "instructions-svg" | "view-svg";
+
 export type OpenMenu = "file" | "view" | null;
 
 interface TopbarProps {
@@ -36,9 +40,7 @@ interface TopbarProps {
   onCopyProjectUrl: () => void;
   onOpenDraft: (draft: LocalDocumentMetadata) => void;
   onDeleteDraft: (draft: LocalDocumentMetadata) => void;
-  onExport: (
-    format: "svg" | "gltf" | "dxf" | "hpgl" | "pdf" | "png",
-  ) => void;
+  onExport: (format: ExportFormat) => void;
   onSetViewLayout: (layout: ViewLayout) => void;
   onUpdatePreferences: (patch: Partial<UiPreferences>) => void;
   onSetProjection: (projection: CameraProjection) => void;
@@ -176,7 +178,20 @@ export function Topbar({
                   </button>
                 </div>
               ))}
+              <span className="menu-label">INSTRUCTIONS</span>
+              {([
+                ["instructions-pdf", "Export Net + Instructions PDF..."],
+                ["instructions-svg", "Export Instructions SVG..."],
+              ] as const).map(([format, label]) => (
+                <button type="button" role="menuitem" key={format} onClick={() => choose(() => onExport(format))}>
+                  {label}
+                </button>
+              ))}
               <span className="menu-label">EXPORTS</span>
+              <button type="button" role="menuitem" title="Draw the 3D view as vector lines, panels and print"
+                onClick={() => choose(() => onExport("view-svg"))}>
+                Export 3D View as SVG...
+              </button>
               <button type="button" role="menuitem" onClick={() => choose(() => onExport("gltf"))}>
                 Export 3D Model...
               </button>

@@ -99,9 +99,29 @@ export type RotateVectorToVectorOperation = PackCadOperationBase & {
   toOrientationOrElement: number[];
 };
 
+/**
+ * What the printed instructions say and show for one stage. Every field is optional: a stage
+ * without them is drawn from its own geometry and captioned with its name.
+ */
+export type StepInstruction = {
+  title?: string;
+  text?: string;
+  /** Draw this keyframe as the end of the previous numbered step, not as a step of its own. */
+  combine?: boolean;
+  /** Where the step is seen from, in degrees. Azimuth 0 faces the scene's front and 90 its right
+   *  side; a negative elevation looks from below, and is drawn with the package turned over. */
+  view?: { azimuth: number; elevation: number };
+  /** How far through the step the drawing is, 0 to 1. The arrows show the rest of the way. */
+  pose?: number;
+  /** Draw only the part of the package that is being worked on, larger. */
+  closeUp?: boolean;
+};
+
 export type FoldingSetupOperation = PackCadOperationBase & {
   type: "OPERATION_FOLDING_SETUP";
   fixedFaceID: string;
+  /** The first numbered step: cutting out and scoring the flat sheet. */
+  instruction?: StepInstruction;
 };
 
 export type FoldingEdgeGroup = {
@@ -120,6 +140,7 @@ export type OrigamiSimulationOperation = PackCadOperationBase & {
   /** Panels that receive adhesive when this assembly keyframe is completed. */
   glueFaceIDs?: string[];
   enforcePriorConstraints: boolean;
+  instruction?: StepInstruction;
 };
 
 export type PackCadOperation =
@@ -242,6 +263,27 @@ function parseFold(value: unknown): ParsedFold | undefined {
   };
 }
 
+export function parseStepInstruction(value: unknown): StepInstruction | undefined {
+  if (!isRecord(value)) return undefined;
+  const { title, text, combine, view, pose, closeUp } = value;
+  const instruction: StepInstruction = {
+    ...(typeof title === "string" ? { title } : {}),
+    ...(typeof text === "string" ? { text } : {}),
+    ...(combine === true ? { combine } : {}),
+    ...(closeUp === true ? { closeUp } : {}),
+    ...(isRecord(view) && Number.isFinite(view.azimuth) && Number.isFinite(view.elevation) ? {
+      view: { azimuth: Number(view.azimuth), elevation: Math.max(-90, Math.min(90, Number(view.elevation))) },
+    } : {}),
+    ...(typeof pose === "number" && Number.isFinite(pose) ? { pose: Math.max(0, Math.min(1, pose)) } : {}),
+  };
+  return Object.keys(instruction).length > 0 ? instruction : undefined;
+}
+
+function withInstruction(value: UnknownRecord): { instruction?: StepInstruction } {
+  const instruction = parseStepInstruction(value.instruction);
+  return instruction ? { instruction } : {};
+}
+
 function parseOperation(value: unknown): PackCadOperation | null {
   if (!isRecord(value)) return null;
   const base: PackCadOperationBase = {
@@ -301,6 +343,7 @@ function parseOperation(value: unknown): PackCadOperation | null {
         ...base,
         type: "OPERATION_FOLDING_SETUP",
         fixedFaceID: asString(value.fixedFaceID),
+        ...withInstruction(value),
       };
     case "OPERATION_ORIGAMI_SIMULATION":
       return {
@@ -319,6 +362,7 @@ function parseOperation(value: unknown): PackCadOperation | null {
         fixedFaceIDs: asArray(value.fixedFaceIDs).map((item) => asString(item)),
         glueFaceIDs: asArray(value.glueFaceIDs).map((item) => asString(item)),
         enforcePriorConstraints: asBoolean(value.enforcePriorConstraints),
+        ...withInstruction(value),
       };
     default:
       // Preserve unknown operation payloads so downstream recovery code can

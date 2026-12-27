@@ -6,6 +6,7 @@ import {
   createPaperNetProject,
   createSideLoadVhsProject,
   createBetamaxSlipcoverProject,
+  createCanadaPostMailboxProject,
   createCardDeckBoxProject,
   createVhsSlipcoverProject,
   paperNetSamples,
@@ -91,6 +92,15 @@ export const packCadSampleLibrary: readonly PackCadSampleDefinition[] = [
     details: "13 panels · 1 glue flap · 8 keyframes",
   },
   {
+    id: "canada-post-mailbox",
+    name: "Canada Post Mailbox",
+    category: "packaging",
+    source: "SketchUp model and its printed cut sheet",
+    description: "A street mailbox at 1:13, with a sloped roof and a floor that locks with a tongue and notch. Every step has its own words and viewpoint for the printed instructions.",
+    details: "14 panels · 4 glue tabs · 3 chapters",
+    printProject: "examples/canada-post-mailbox.packcad.pdf",
+  },
+  {
     id: "jjaemu-paper-car",
     name: "Jjaemu Paper Car",
     category: "multi-piece",
@@ -115,6 +125,8 @@ export function createPackCadSampleProject(sampleId: string): PackagingProject {
   switch (sampleId) {
     case "jjaemu-paper-car":
       return importPackCadProject(jjaemuCar);
+    case "canada-post-mailbox":
+      return createCanadaPostMailboxProject();
     case "live-mailer-box":
       return createMailerBoxProject();
     case "milk-carton":
