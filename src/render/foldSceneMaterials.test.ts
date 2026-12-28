@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { BackSide, DoubleSide, FrontSide, MeshBasicMaterial, Texture } from "three";
+import { prepareSceneForPathTracing } from "@atelier/render";
+import {
+  BackSide,
+  DoubleSide,
+  FrontSide,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  Scene,
+  Texture,
+} from "three";
 import {
   createMailerBoxProject,
   foldNewtonSequence,
@@ -12,6 +22,43 @@ import {
 } from "./foldSceneMaterials";
 
 describe("fold scene material groups", () => {
+  it("lifts each side's print off the board in a path-traced still", () => {
+    // The renderer has no depth bias, so it must recognise these materials as
+    // print. When it did not, brown board showed through the artwork.
+    const texture = new Texture();
+    const { base, artwork } = createFoldSceneMaterials({
+      viewMode: "3d",
+      technical: false,
+      showArtwork: true,
+      useFaceColors: false,
+      faceTexture: null,
+      frontArtworkTexture: texture,
+      backArtworkTexture: texture,
+      edgeTexture: null,
+      edgeFallbackColor: "#c8b394",
+    });
+    if (!artwork) throw new Error("No artwork materials");
+    const geometry = new PlaneGeometry(3, 3);
+    // Front and back sheets, then the bends that carry each one round a fold.
+    for (const [index, direction] of [[0, 1], [1, -1], [4, 1], [5, -1]]) {
+      const scene = new Scene();
+      const board = new Mesh(geometry, base[index]);
+      const print = new Mesh(geometry, artwork[index]);
+      board.name = "board";
+      print.name = "print";
+      scene.add(board, print);
+      const prepared = prepareSceneForPathTracing(scene);
+      const height = (name: string): number =>
+        (prepared.scene.getObjectByName(name) as Mesh).geometry.getAttribute("position").getZ(0);
+      expect(height("board")).toBe(0);
+      expect(height("print") * direction).toBeGreaterThan(0);
+      prepared.dispose();
+    }
+    geometry.dispose();
+    texture.dispose();
+    for (const material of [...base, ...artwork]) material.dispose();
+  });
+
   it("uses untinted, unlit, side-specific face maps in the 2D graph", () => {
     const faceTexture = new Texture();
     const materials = createFoldSceneMaterials({
