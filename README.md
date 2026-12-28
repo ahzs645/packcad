@@ -17,7 +17,7 @@ exports the folded model or flat dieline.
 - `src/viewer/` — the embeddable viewer (`viewer.html`): one project folded and played, with
   no editor, driven from its address and window messages. See [Embedding the viewer](docs/embed.md).
 
-Atelier packages are workspace-external `file:` dependencies. `three` is pinned to `0.181.2`,
+Atelier packages are workspace-external `file:` dependencies. `three` is pinned to `0.188.0`,
 and Vite deduplicates it so the viewport and application always share one runtime instance.
 
 ## Commands
