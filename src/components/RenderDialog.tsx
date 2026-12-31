@@ -1,397 +1,253 @@
 import {
-  DEFAULT_STILL_STUDIO_SETTINGS,
-  RenderCancelledError,
-  createStillPreview,
-  renderStill,
-  type StillPreview,
-  type StillRenderProgress,
-  type StillStudioSettings,
-} from "@atelier/render";
+  RenderCancelledError, renderStudio, renderTurntable, studioViews,
+  type StillRenderProgress, type StudioBackend,
+} from "@atelier/render/studio";
+import type { PackagingProject } from "@packcad/format";
 import type { Viewport } from "@atelier/viewport";
-import { useEffect, useRef, useState } from "react";
-import { Scene, type Object3D } from "three";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Object3D } from "three";
+import { artworkImageSource } from "../model/artworkPlacement";
+import { PrintFinishes, type PrintFinishesProps } from "./PrintFinishes";
 import { Icon } from "./Icon";
+import { StudioControls } from "./StudioControls";
+import { StudioGallery, StudioResult } from "./StudioGallery";
+import { elapsedTime, initialSettings, initialView, videoProblem, type StudioOutput, type StudioSettings } from "./studioSettings";
+import { useStudioPreview } from "./useStudioPreview";
+import "./renderStudio.css";
 
 interface RenderDialogProps {
   open: boolean;
+  blockedBy: string | null;
   viewport: Viewport | null;
   sceneObject: Object3D | null;
+  projectName: string;
+  project: PackagingProject;
+  showArtwork: boolean;
+  onSetFinishes: PrintFinishesProps["onChange"];
   onClose: () => void;
 }
 
-type AspectRatio = "4:3" | "1:1" | "16:9" | "3:2" | "Custom";
-type PreviewTab = "live" | "result";
+interface Job {
+  cancel: AbortController;
+  finish: AbortController;
+  start: number;
+}
 
-const aspectValues: Record<Exclude<AspectRatio, "Custom">, number> = {
-  "4:3": 4 / 3,
-  "1:1": 1,
-  "16:9": 16 / 9,
-  "3:2": 3 / 2,
-};
-
-const initialProgress: StillRenderProgress = {
-  stage: "preparing",
-  progress: 0,
-  sample: 0,
-  samples: 0,
-};
-
-function progressLabel(progress: StillRenderProgress): string {
-  if (progress.stage === "preparing") return "Preparing scene";
-  if (progress.stage === "sampling") {
-    return `Tracing sample ${progress.sample} of ${progress.samples}`;
-  }
+function progressLabel(progress: StillRenderProgress | null, video: boolean): string {
+  if (!progress || progress.stage === "preparing") return "Preparing scene";
   if (progress.stage === "denoising") return "Denoising image";
-  return "Render complete";
+  if (progress.stage === "complete") return "Finishing export";
+  return (video ? "Frame " : "Sample ") + progress.sample + " of " + progress.samples;
 }
 
-function bounded(value: number, minimum: number, maximum: number): number {
-  return Math.min(maximum, Math.max(minimum, value));
-}
-
-interface NumberControlProps {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  disabled?: boolean;
-  slider?: boolean;
-  onChange: (value: number) => void;
-}
-
-function NumberControl({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  disabled = false,
-  slider = false,
-  onChange,
-}: NumberControlProps) {
-  const update = (next: number): void => {
-    if (Number.isFinite(next)) onChange(bounded(next, min, max));
-  };
-  return (
-    <div className={`render-control${slider ? " with-slider" : ""}`} role="group" aria-label={label}>
-      <span>{label}</span>
-      {slider ? (
-        <input
-          type="range"
-          aria-label={`${label} slider`}
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          disabled={disabled}
-          onChange={(event) => update(event.currentTarget.valueAsNumber)}
-        />
-      ) : null}
-      <input
-        type="number"
-        aria-label={label}
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => update(event.currentTarget.valueAsNumber)}
-      />
+function RenderProgress({ job, backend, progress, video }: {
+  job: Job; backend: StudioBackend | null; progress: StillRenderProgress | null; video: boolean;
+}) {
+  const [elapsed, setElapsed] = useState(0);
+  const [finishing, setFinishing] = useState(false);
+  useEffect(() => {
+    const id = window.setInterval(() => setElapsed(performance.now() - job.start), 500);
+    return () => window.clearInterval(id);
+  }, [job]);
+  return <div className="rs-progress">
+    <div className="rs-row" role="status">
+      <strong>{progressLabel(progress, video)}</strong>
+      <span>{backend === "worker" ? "Worker" : backend === "local" ? "Local" : ""} · {elapsedTime(elapsed)}</span>
     </div>
-  );
+    <progress aria-label="Render progress" value={progress?.progress} max={1} />
+    <div className="rs-pair">
+      <button type="button" onClick={() => job.cancel.abort()}>Cancel</button>
+      {!video && progress?.stage === "sampling" && progress.sample > 0 &&
+        <button type="button" disabled={finishing} onClick={() => { setFinishing(true); job.finish.abort(); }}>
+          {finishing ? "Finishing…" : "Finish sampling"}
+        </button>}
+    </div>
+  </div>;
 }
 
 export function RenderDialog({
-  open,
-  viewport,
-  sceneObject,
-  onClose,
+  open, blockedBy, viewport, sceneObject, projectName, project, showArtwork, onSetFinishes, onClose,
 }: RenderDialogProps) {
-  const [width, setWidth] = useState(800);
-  const [height, setHeight] = useState(600);
-  const [aspectRatio, setAspectRatio] = useState<AspectRatio>("4:3");
-  const [samples, setSamples] = useState(150);
-  const [bounces, setBounces] = useState(3);
-  const [exposure, setExposure] = useState(0.6);
-  const [denoise, setDenoise] = useState(true);
-  const [studio, setStudio] = useState<StillStudioSettings>({
-    ...DEFAULT_STILL_STUDIO_SETTINGS,
-  });
-  const [rendering, setRendering] = useState(false);
-  const [progress, setProgress] = useState(initialProgress);
-  const [resultUrl, setResultUrl] = useState<string | null>(null);
-  const [previewTab, setPreviewTab] = useState<PreviewTab>("live");
-  const [previewEpoch, setPreviewEpoch] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const [errorDetails, setErrorDetails] = useState<string | null>(null);
-  const [warning, setWarning] = useState<string | null>(null);
-  const controllerRef = useRef<AbortController | null>(null);
-  const resultUrlRef = useRef<string | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const previewRef = useRef<StillPreview | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [settings, setSettings] = useState<StudioSettings>(initialSettings);
+  const [job, setJob] = useState<Job | null>(null);
+  const [progress, setProgress] = useState<StillRenderProgress | null>(null);
+  const [backend, setBackend] = useState<StudioBackend | null>(null);
+  const [error, setError] = useState("");
+  const [warning, setWarning] = useState("");
+  const [history, setHistory] = useState<StudioOutput[]>([]);
+  const [selected, setSelected] = useState<StudioOutput | null>(null);
+  const entries = useRef<StudioOutput[]>([]);
+  const serial = useRef(0);
+  const running = useRef<Job | null>(null);
 
-  const updateStudio = <Key extends keyof StillStudioSettings>(
-    key: Key,
-    value: StillStudioSettings[Key],
-  ): void => setStudio((current) => ({ ...current, [key]: value }));
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!open || !element) return;
+    element.showModal();
+    return () => {
+      running.current?.cancel.abort();
+      element.close();
+    };
+  }, [open]);
 
+  const { canvas, preview, ready, error: previewError } = useStudioPreview(open && !blockedBy, sceneObject, viewport, settings, setSettings);
   useEffect(() => () => {
-    controllerRef.current?.abort();
-    previewRef.current?.dispose();
-    if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current);
+    entries.current.forEach(entry => URL.revokeObjectURL(entry.url));
+    entries.current = [];
   }, []);
 
-  useEffect(() => {
-    if (!open) {
-      controllerRef.current?.abort();
-      previewRef.current?.dispose();
-      previewRef.current = null;
-      return;
-    }
-    const canvas = canvasRef.current;
-    if (!canvas || !viewport || !sceneObject) return;
-    let preview: StillPreview | null = null;
-    try {
-      // Render the package, not the editor scene around it. The viewport also
-      // owns picking planes, transform controls, selection overlays and its
-      // shadow catcher; some of those helpers become opaque when materials are
-      // normalized for the still renderer and can appear as black geometry
-      // from rear camera angles.
-      const renderScene = new Scene();
-      renderScene.add(sceneObject.clone(true));
-      preview = createStillPreview(
-        { scene: renderScene, camera: viewport.camera.camera },
-        canvas,
-        { exposure, studioSettings: studio },
-      );
-      previewRef.current = preview;
-      const observer = new ResizeObserver((entries) => {
-        const bounds = entries[0]?.contentRect;
-        if (bounds && bounds.width > 0 && bounds.height > 0) {
-          preview?.resize(bounds.width, bounds.height);
-        }
-      });
-      observer.observe(canvas);
-      return () => {
-        observer.disconnect();
-        preview?.dispose();
-        if (previewRef.current === preview) previewRef.current = null;
-      };
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    }
-  }, [open, viewport, sceneObject, previewEpoch]);
-
-  useEffect(() => {
-    previewRef.current?.update({ exposure, studioSettings: studio });
-  }, [exposure, studio]);
-
   if (!open) return null;
-
-  const setWidthForAspect = (next: number): void => {
-    const safe = Math.round(bounded(next, 16, 4096));
-    setWidth(safe);
-    if (aspectRatio !== "Custom") {
-      setHeight(Math.round(safe / aspectValues[aspectRatio]));
-    }
+  const { mode, size, view, rig, exposure, samples, denoise, bounces, video, preset, local } = settings;
+  const { width, height } = size;
+  const isVideo = mode === "turntable";
+  const problem = videoProblem(settings) || previewError || error;
+  const waiting = blockedBy ?? (!ready && !previewError ? "Waiting for the 3D model" : null);
+  const change = (patch: Partial<StudioSettings>) => {
+    setSettings(previous => ({ ...previous, ...patch }));
+    setSelected(null);
+    setError("");
+    setWarning("");
   };
-
-  const setHeightForAspect = (next: number): void => {
-    const safe = Math.round(bounded(next, 16, 4096));
-    setHeight(safe);
-    if (aspectRatio !== "Custom") {
-      setWidth(Math.round(safe * aspectValues[aspectRatio]));
-    }
+  const select = (entry: StudioOutput | null) => {
+    setSelected(entry);
+    setError("");
+    setWarning("");
   };
-
-  const selectAspect = (next: AspectRatio): void => {
-    setAspectRatio(next);
-    if (next !== "Custom") setHeight(Math.round(width / aspectValues[next]));
+  const replaceHistory = (next: StudioOutput[]) => {
+    entries.current.filter(item => !next.includes(item)).forEach(item => URL.revokeObjectURL(item.url));
+    entries.current = next;
+    setHistory(next);
   };
-
-  const startRender = async (): Promise<void> => {
-    if (!viewport || rendering) return;
-    const controller = new AbortController();
-    controllerRef.current = controller;
-    setRendering(true);
-    setError(null);
-    setErrorDetails(null);
-    setWarning(null);
-    setProgress({ ...initialProgress, samples });
+  const startRender = async () => {
+    if (running.current || !ready || waiting || !preview.current || videoProblem(settings)) return;
+    const current = { cancel: new AbortController(), finish: new AbortController(), start: performance.now() };
+    running.current = current;
+    setJob(current);
+    setBackend(null);
+    setProgress(null);
+    select(null);
+    const signal = current.cancel.signal;
     try {
-      const previewSource = previewRef.current?.createRenderSource();
-      const renderSource = previewSource ?? {
-        scene: viewport.scene,
-        camera: viewport.camera.camera,
-      };
-      const result = await renderStill(
-        renderSource,
-        {
-          width,
-          height,
-          samples,
-          bounces,
-          exposure,
-          studio: true,
-          studioSettings: studio,
-          studioCamera: renderSource.camera,
-          denoise,
-          denoiseQuality: "balanced",
-          denoiseWeightsUrl: new URL("denoiser", document.baseURI).href.replace(/\/$/, ""),
-          signal: controller.signal,
-          onProgress: setProgress,
+      const source = preview.current.createRenderSource();
+      const common = {
+        width, height, exposure, signal, studioSettings: rig, backend: local ? "local" as const : "auto" as const,
+        onBackend: (value: StudioBackend, reason?: string) => {
+          if (signal.aborted) return;
+          setBackend(value);
+          if (reason) setWarning(reason + " Rendering locally.");
         },
-      );
-      const nextUrl = URL.createObjectURL(result.blob);
-      if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current);
-      resultUrlRef.current = nextUrl;
-      setResultUrl(nextUrl);
-      setPreviewTab("result");
-      if (result.denoiseError) {
-        setWarning(`Denoising could not finish; showing the traced image: ${result.denoiseError.message}`);
+        onProgress: (progress: StillRenderProgress) => { if (!signal.aborted) setProgress(progress); },
+      };
+      const result = isVideo ? await renderTurntable(source, { ...common, ...video })
+        : await renderStudio(source, {
+          ...common, samples, bounces, denoise, denoiseQuality: "balanced", finishSignal: current.finish.signal,
+          method: preset === "screenshot" ? "screenshot" : "path-trace",
+        });
+      if (signal.aborted) return;
+      const entry: StudioOutput = {
+        id: ++serial.current, url: URL.createObjectURL(result.blob), width, height, settings,
+        format: "frames" in result ? result.format : "png",
+        bytes: result.blob.size, elapsed: performance.now() - current.start,
+        description: "frames" in result ? result.frames + " frames · " + video.fps + " fps"
+          : preset === "screenshot" ? "Screenshot"
+          : result.samples + " samples" + (result.denoised ? " · Denoised" : ""),
+      };
+      const images = entries.current.filter(item => item.format === "png");
+      const lastVideo = entries.current.filter(item => item.format !== "png");
+      replaceHistory(isVideo ? [...images, entry] : [entry, ...images.slice(0, 4), ...lastVideo]);
+      setSelected(entry);
+      if ("denoiseError" in result && result.denoiseError) {
+        setWarning("Showing the traced image. Denoising failed. " + result.denoiseError.message);
       }
     } catch (cause) {
-      if (cause instanceof RenderCancelledError || controller.signal.aborted) return;
-      setError(cause instanceof Error ? cause.message : String(cause));
-      setErrorDetails(cause instanceof Error ? cause.stack ?? cause.message : null);
+      if (!signal.aborted && !(cause instanceof RenderCancelledError)) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+      }
     } finally {
-      if (controllerRef.current === controller) controllerRef.current = null;
-      setRendering(false);
+      if (running.current === current) {
+        running.current = null;
+        setJob(null);
+      }
     }
   };
 
-  const download = (): void => {
-    if (!resultUrl) return;
-    const anchor = document.createElement("a");
-    anchor.href = resultUrl;
-    anchor.download = "packcad-render.png";
-    anchor.click();
+  const close = () => {
+    if (job) { job.cancel.abort(); return; }
+    select(null);
+    onClose();
   };
-
   return (
-    <div className="dialog-backdrop render-backdrop" role="presentation" onClick={onClose}>
-      <div className="render-dialog" role="dialog" aria-modal="true" aria-labelledby="render-title" onClick={(event) => event.stopPropagation()}>
-        <div className="dialog-header">
-          <div>
-            <Icon name="sparkles" size={18} />
-            <h2 id="render-title">Render</h2>
-            <span className="render-beta-badge">Beta</span>
+    <dialog ref={dialog} className="render-dialog" aria-label="Render"
+      onCancel={e => { e.preventDefault(); close(); }}
+      onDrop={e => { e.preventDefault(); e.stopPropagation(); }}
+      onDragEnter={e => e.stopPropagation()} onDragOver={e => { e.preventDefault(); e.stopPropagation(); }}>
+      <header className="rs-header">
+        <div><Icon name="sparkles" size={20} /><h2>Render studio</h2><span>{projectName}</span></div>
+        <div className="rs-segment" role="group" aria-label="Output mode">
+          <button type="button" aria-pressed={!isVideo} disabled={!!job} onClick={() => change({ mode: "still" })}><Icon name="image" size={15} />Image</button>
+          <button type="button" aria-pressed={isVideo} disabled={!!job} onClick={() => change({ mode: "turntable" })}><Icon name="video" size={15} />Turntable</button>
+        </div>
+        <button type="button" className="rs-close" aria-label="Close render dialog" disabled={!!job} onClick={close}>
+          <span>Back to editor</span><Icon name="x" size={18} />
+        </button>
+      </header>
+      <div className="rs-body">
+        <section className="rs-workspace" aria-label="Render preview">
+          <div className="rs-toolbar">
+            <button type="button" className="rs-live" aria-pressed={!selected} onClick={() => select(null)}>
+              <i />Live preview
+            </button>
+            <span>{selected ? "Render " + selected.id : width + " × " + height + " px"}</span>
+            <div>
+              <select aria-label="Standard view" value="" disabled={!!job} onChange={e => {
+                const [azimuth, elevation] = studioViews[e.currentTarget.value as keyof typeof studioViews];
+                change({ view: { ...view, azimuth, elevation, pan: [0, 0, 0] } });
+              }}>
+                <option value="" disabled>Views</option>
+                {Object.keys(studioViews).map(name => <option key={name}>{name}</option>)}
+              </select>
+              <button type="button" disabled={!!job} aria-label="Reset preview view" title="Reset preview view"
+                onClick={() => change({ view: { ...initialView, projection: view.projection } })}><Icon name="reset" size={16} /></button>
+            </div>
           </div>
-          <button type="button" className="dialog-close" aria-label="Close render dialog" onClick={onClose}>
-            <Icon name="x" size={18} />
-          </button>
-        </div>
-
-        <div className="render-layout">
-          <aside className="render-settings" aria-label="Render settings">
-            <details className="render-section" open>
-              <summary>Output</summary>
-              <div className="render-section-body">
-                <label className="render-select-control">
-                  <span>Aspect Ratio</span>
-                  <select value={aspectRatio} disabled={rendering} onChange={(event) => selectAspect(event.currentTarget.value as AspectRatio)}>
-                    {Object.keys(aspectValues).map((ratio) => <option key={ratio}>{ratio}</option>)}
-                    <option>Custom</option>
-                  </select>
-                </label>
-                <NumberControl label="Width (up to 4096 px)" value={width} min={16} max={4096} disabled={rendering} onChange={setWidthForAspect} />
-                <NumberControl label="Height (up to 4096 px)" value={height} min={16} max={4096} disabled={rendering} onChange={setHeightForAspect} />
-              </div>
-            </details>
-
-            <details className="render-section" open>
-              <summary>Scene</summary>
-              <div className="render-section-body">
-                <label className="render-color-control">
-                  <span>Background Color</span>
-                  <code>{studio.backgroundColor}</code>
-                  <input type="color" aria-label="Background Color" value={studio.backgroundColor} disabled={rendering} onChange={(event) => updateStudio("backgroundColor", event.currentTarget.value)} />
-                </label>
-                <label className="render-toggle">
-                  <input type="checkbox" checked={studio.floorVisible} disabled={rendering} onChange={(event) => updateStudio("floorVisible", event.currentTarget.checked)} />
-                  <span>Studio floor</span>
-                </label>
-                <label className="render-color-control compact">
-                  <span>Floor Color</span>
-                  <code>{studio.floorColor}</code>
-                  <input type="color" aria-label="Floor Color" value={studio.floorColor} disabled={rendering || !studio.floorVisible} onChange={(event) => updateStudio("floorColor", event.currentTarget.value)} />
-                </label>
-              </div>
-            </details>
-
-            <details className="render-section">
-              <summary>Lighting</summary>
-              <div className="render-section-body">
-                <NumberControl label="Key Angle" value={studio.keyAngle} min={-180} max={180} slider disabled={rendering} onChange={(value) => updateStudio("keyAngle", value)} />
-                <NumberControl label="Key Intensity" value={studio.keyIntensity} min={0} max={20} step={0.1} slider disabled={rendering} onChange={(value) => updateStudio("keyIntensity", value)} />
-                <NumberControl label="Fill Intensity" value={studio.fillIntensity} min={0} max={20} step={0.1} slider disabled={rendering} onChange={(value) => updateStudio("fillIntensity", value)} />
-                <NumberControl label="Ambient Intensity" value={studio.ambientIntensity} min={0} max={2} step={0.05} slider disabled={rendering} onChange={(value) => updateStudio("ambientIntensity", value)} />
-              </div>
-            </details>
-
-            <details className="render-section">
-              <summary>Camera</summary>
-              <div className="render-section-body">
-                <label className="render-select-control">
-                  <span>Camera Type</span>
-                  <select aria-label="Camera Type" value="Perspective" disabled><option>Perspective</option></select>
-                </label>
-                <NumberControl label="FOV" value={studio.fov} min={10} max={90} slider disabled={rendering} onChange={(value) => updateStudio("fov", value)} />
-                <button type="button" className="render-reset-view" disabled={rendering} onClick={() => setPreviewEpoch((value) => value + 1)}>Reset preview view</button>
-              </div>
-            </details>
-
-            <details className="render-section">
-              <summary>Renderer</summary>
-              <div className="render-section-body">
-                <NumberControl label="Exposure" value={exposure} min={0.05} max={4} step={0.05} slider disabled={rendering} onChange={setExposure} />
-                <NumberControl label="Samples" value={samples} min={1} max={4096} disabled={rendering} onChange={(value) => setSamples(Math.round(value))} />
-                <NumberControl label="Light Bounces" value={bounces} min={1} max={32} disabled={rendering} onChange={(value) => setBounces(Math.round(value))} />
-                <label className="render-toggle">
-                  <input type="checkbox" checked={denoise} disabled={rendering} onChange={(event) => setDenoise(event.currentTarget.checked)} />
-                  <span>Denoise final image</span>
-                </label>
-              </div>
-            </details>
-          </aside>
-
-          <section className="render-workspace" aria-label="Render preview">
-            <div className="render-preview-tabs" role="tablist" aria-label="Render previews">
-              <button type="button" role="tab" aria-selected={previewTab === "live"} onClick={() => setPreviewTab("live")}><span className="live-dot" />Live Preview</button>
-              {resultUrl ? <button type="button" role="tab" aria-selected={previewTab === "result"} onClick={() => setPreviewTab("result")}>Render 1</button> : null}
-            </div>
-            <div className="render-preview-stage">
-              <canvas ref={canvasRef} className={previewTab === "live" ? "active" : ""} aria-label="Movable live render preview" />
-              {resultUrl ? <img className={previewTab === "result" ? "active" : ""} src={resultUrl} alt="Latest PackCAD path-traced render" /> : null}
-              {!viewport ? <div className="render-preview-empty"><Icon name="image" size={28} /><span>Waiting for the 3D model</span></div> : null}
-              {rendering ? (
-                <div className="render-progress" role="status">
-                  <span>{progressLabel(progress)}</span>
-                  <progress value={progress.progress} max={1} />
-                  <small>{Math.round(progress.progress * 100)}%</small>
-                </div>
-              ) : null}
-            </div>
-            <div className="render-preview-footer">
-              <span>Drag to rotate · Scroll to zoom · Right-drag to pan</span>
-              <span>{studio.floorVisible ? "Studio floor on" : "Studio floor off"}</span>
-            </div>
-          </section>
-        </div>
-
-        {error ? <p className="render-message error" role="alert" title={errorDetails ?? undefined}>{error}</p> : null}
-        {warning ? <p className="render-message warning" role="status">{warning}</p> : null}
-
-        <div className="dialog-actions render-actions">
-          {resultUrl ? <button type="button" onClick={download} disabled={rendering}><Icon name="save" size={14} />Download PNG</button> : null}
-          {rendering ? (
-            <button type="button" onClick={() => controllerRef.current?.abort()}>Cancel</button>
-          ) : (
-            <button type="button" onClick={() => void startRender()} disabled={!viewport}><Icon name="sparkles" size={14} />Start Render</button>
-          )}
-        </div>
+          <div className="render-preview-stage" aria-busy={!!job}>
+            <canvas ref={canvas} aria-label="Movable live render preview"
+              className={ready && !selected && !waiting ? "active" : ""}
+              style={{ width: "min(100cqw, " + 100 * width / height + "cqh)", height: "min(100cqh, " + 100 * height / width + "cqw)" }} />
+            {selected && <StudioResult key={selected.id} entry={selected} restore={() => change(selected.settings)}
+              remove={() => { replaceHistory(history.filter(entry => entry !== selected)); select(null); }} />}
+            {!selected && (waiting || previewError) && <span role="status">{waiting || previewError}</span>}
+          </div>
+          {history.length > 0 && !job
+            ? <StudioGallery history={history} selected={selected} select={select} />
+            : <div className="rs-hints">{job ? "Rendering the current view" : <>
+              <span>Drag to orbit · Scroll to zoom · Right-drag to pan</span>
+              <span>Drag to orbit · Pinch to zoom · Two fingers to pan</span>
+            </>}</div>}
+        </section>
+        <aside className="rs-settings" aria-label="Render settings">
+          <div className="rs-scroll">
+            <StudioControls settings={settings} change={change} disabled={!!job}>
+              {showArtwork
+                ? <PrintFinishes inStudio finishes={project.artwork.finishes} hasPrint={Boolean(artworkImageSource(project))}
+                    onChange={(side, layers) => {
+                      if (running.current) return;
+                      select(null);
+                      onSetFinishes(side, layers);
+                    }} />
+                : <small>Choose Artwork colors and solid shading in the editor to see print finishes.</small>}
+            </StudioControls>
+          </div>
+          <div className="rs-actions">
+            {problem && <p className="rs-error" role="alert">{problem}</p>}
+            {warning && <p className="rs-warning" role="status">{warning}</p>}
+            {job ? <RenderProgress job={job} progress={progress} backend={backend} video={isVideo} />
+              : <button type="button" className="rs-primary" disabled={!ready || !!waiting || !!videoProblem(settings)}
+                onClick={() => void startRender()}><Icon name={isVideo ? "video" : "sparkles"} size={16} />{isVideo ? "Export turntable" : "Start Render"}</button>}
+          </div>
+        </aside>
       </div>
-    </div>
+    </dialog>
   );
 }

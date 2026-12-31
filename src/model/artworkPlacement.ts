@@ -18,30 +18,22 @@ export type ArtworkImageSources = {
 };
 
 export function artworkImageSources(project: PackagingProject): ArtworkImageSources {
-  if (project.artwork.imageDataUrl || project.artwork.backImageDataUrl) {
-    return {
-      front: project.artwork.imageDataUrl ?? project.artwork.backImageDataUrl ?? null,
-      back: project.artwork.backImageDataUrl ?? project.artwork.imageDataUrl ?? null,
-      frontName: project.artwork.imageDataUrl
-        ? project.artwork.imageName ?? null
-        : project.artwork.backImageName ?? null,
-      backName: project.artwork.backImageDataUrl
-        ? project.artwork.backImageName ?? null
-        : project.artwork.imageName ?? null,
-    };
-  }
-  const sourceArtwork = getEnabledSourceArtwork(project.design);
-  const front = sourceArtwork?.frontArtwork ?? sourceArtwork?.backArtwork ?? null;
-  const back = sourceArtwork?.backArtwork ?? sourceArtwork?.frontArtwork ?? null;
+  const { imageDataUrl, imageName, backImageDataUrl, backImageName, sourceSides } = project.artwork;
+  const legacyOverride = !sourceSides && (imageDataUrl || backImageDataUrl);
+  const source = legacyOverride ? undefined : getEnabledSourceArtwork(project.design);
+  const flipped = sourceSides === "flipped";
+  const exterior = flipped ? source?.backArtwork : source?.frontArtwork;
+  const interior = flipped ? source?.frontArtwork : source?.backArtwork;
+  const exteriorName = flipped ? source?.backArtworkFilename : source?.frontArtworkFilename;
+  const interiorName = flipped ? source?.frontArtworkFilename : source?.backArtworkFilename;
+  const front = imageDataUrl || exterior;
+  const back = backImageDataUrl || interior;
+  const frontName = imageDataUrl ? imageName : exteriorName;
+  const backName = backImageDataUrl ? backImageName : interiorName;
   return {
-    front,
-    back,
-    frontName: sourceArtwork?.frontArtwork
-      ? sourceArtwork.frontArtworkFilename ?? null
-      : sourceArtwork?.backArtworkFilename ?? null,
-    backName: sourceArtwork?.backArtwork
-      ? sourceArtwork.backArtworkFilename ?? null
-      : sourceArtwork?.frontArtworkFilename ?? null,
+    front: front || back || null, back: back || front || null,
+    frontName: (front ? frontName : backName) ?? null,
+    backName: (back ? backName : frontName) ?? null,
   };
 }
 
@@ -74,5 +66,47 @@ export function artworkPlacementForFace(
     panelIndex,
     x: Math.max(-1, Math.min(1, centroid[0] / uv.length - 0.5)),
     y: Math.max(-1, Math.min(1, centroid[1] / uv.length - 0.5)),
+  };
+}
+
+/** Keep the design's two large source images in a single place. Only the
+ * overrides and a small source orientation flag belong on the placement. */
+export function replaceArtwork(
+  project: PackagingProject, side: "front" | "back", dataUrl: string | null, fileName: string | null,
+): PackagingProject {
+  const { artwork } = project;
+  const legacy = !artwork.sourceSides && (artwork.imageDataUrl || artwork.backImageDataUrl);
+  const update = side === "front"
+    ? { imageDataUrl: dataUrl, imageName: fileName }
+    : { backImageDataUrl: dataUrl, backImageName: fileName };
+  return {
+    ...project,
+    artwork: {
+      ...artwork,
+      // A legacy single override supplied both sides. Keep its untouched side.
+      ...(legacy ? {
+        imageDataUrl: artwork.imageDataUrl || artwork.backImageDataUrl,
+        imageName: artwork.imageDataUrl ? artwork.imageName : artwork.backImageName,
+        backImageDataUrl: artwork.backImageDataUrl || artwork.imageDataUrl,
+        backImageName: artwork.backImageDataUrl ? artwork.backImageName : artwork.imageName,
+      } : {}),
+      sourceSides: artwork.sourceSides ?? "normal",
+      ...update,
+    },
+  };
+}
+
+export function flipArtwork(project: PackagingProject): PackagingProject {
+  const { finishes, sourceSides, imageDataUrl, imageName, backImageDataUrl, backImageName } = project.artwork;
+  const legacy = !sourceSides && (imageDataUrl || backImageDataUrl);
+  return {
+    ...project,
+    artwork: {
+      ...project.artwork,
+      sourceSides: legacy ? undefined : sourceSides === "flipped" ? "normal" : "flipped",
+      imageDataUrl: backImageDataUrl, imageName: backImageName,
+      backImageDataUrl: imageDataUrl, backImageName: imageName,
+      finishes: finishes && { front: finishes.back, back: finishes.front },
+    },
   };
 }

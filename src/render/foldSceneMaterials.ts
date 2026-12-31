@@ -5,6 +5,8 @@ import {
   FrontSide,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  MeshPhysicalMaterial,
+  type MeshPhysicalMaterialParameters,
   type Texture,
 } from "three";
 import type { ViewMode } from "@packcad/format";
@@ -38,6 +40,8 @@ type FoldSceneMaterialOptions = {
   faceTexture: Texture | null;
   frontArtworkTexture: Texture | null;
   backArtworkTexture: Texture | null;
+  frontFinish?: MeshPhysicalMaterialParameters;
+  backFinish?: MeshPhysicalMaterialParameters;
   edgeTexture: Texture | null;
   edgeFallbackColor: string;
 };
@@ -50,6 +54,8 @@ export function createFoldSceneMaterials({
   faceTexture,
   frontArtworkTexture,
   backArtworkTexture,
+  frontFinish,
+  backFinish,
   edgeTexture,
   edgeFallbackColor,
 }: FoldSceneMaterialOptions): FoldSceneMaterialLayers {
@@ -163,17 +169,13 @@ export function createFoldSceneMaterials({
     polygonOffsetUnits: -1,
     side: FrontSide,
   } as const;
-  const artworkFrontMaterial = viewMode === "2d"
-    ? new MeshBasicMaterial(artworkOptions)
-    : new MeshStandardMaterial({
-        ...artworkOptions,
-        roughness: 0.9,
-        metalness: 0,
-      });
-  const artworkBackMaterial = artworkFrontMaterial.clone();
-  artworkBackMaterial.map = viewMode === "2d"
-    ? frontArtworkTexture
-    : backArtworkTexture;
+  const printMaterial = (map: Texture | null, finish?: MeshPhysicalMaterialParameters) => {
+    if (viewMode === "2d") return new MeshBasicMaterial(artworkOptions);
+    const options = { ...artworkOptions, map, roughness: 0.9, metalness: 0 };
+    return finish ? new MeshPhysicalMaterial({ ...options, ...finish }) : new MeshStandardMaterial(options);
+  };
+  const artworkFrontMaterial = printMaterial(frontArtworkTexture, frontFinish);
+  const artworkBackMaterial = printMaterial(backArtworkTexture, backFinish);
   artworkBackMaterial.side = BackSide;
   const hiddenArtworkEdgeMaterial = new MeshStandardMaterial({ visible: false });
   // Print wraps around a fold with the sheet, so bends carry their side's

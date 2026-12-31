@@ -30,6 +30,7 @@ import {
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
+import { watchVisibility } from "@atelier/core";
 import { ViewportCanvas } from "@atelier/react";
 import type { PickHit, Viewport } from "@atelier/viewport";
 import type {
@@ -44,6 +45,7 @@ import {
 } from "@packcad/format";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { artworkImageSources } from "../model/artworkPlacement";
+import { usePrintFinish } from "../render/usePrintFinish";
 import { applyArtworkPlacement } from "../render/artworkTexture";
 import {
   isSelectableCrease,
@@ -186,6 +188,29 @@ function configureArtworkTexture(texture: Texture): Texture {
   texture.minFilter = LinearFilter;
   texture.needsUpdate = true;
   return texture;
+}
+
+function useArtworkTexture(viewport: Viewport | null, source: string | null) {
+  const [decoded, setDecoded] = useState<{ source: string; texture: Texture | null } | null>(null);
+  useEffect(() => {
+    setDecoded(null);
+    if (!viewport || !source) return;
+    let cancelled = false;
+    const publish = (texture: Texture | null) => {
+      if (cancelled) return;
+      setDecoded({ source, texture });
+      viewport.invalidate();
+    };
+    const texture = new TextureLoader().load(source, publish, undefined, () => publish(null));
+    configureArtworkTexture(texture);
+    return () => {
+      cancelled = true;
+      texture.dispose();
+    };
+  }, [source, viewport]);
+  // A load from the previous project can still be in state when the source changes.
+  const current = decoded?.source === source ? decoded : null;
+  return { texture: current?.texture ?? null, pending: Boolean(source && !current), failed: current?.texture === null };
 }
 
 function createFatEdges(
@@ -340,8 +365,6 @@ export function ViewportPane({
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [faceMaterialTexture, setFaceMaterialTexture] = useState<Texture | null>(null);
   const [materialTexture, setMaterialTexture] = useState<Texture | null>(null);
-  const [frontArtworkTexture, setFrontArtworkTexture] = useState<Texture | null>(null);
-  const [backArtworkTexture, setBackArtworkTexture] = useState<Texture | null>(null);
   const sceneDataRef = useRef<FoldSceneData | null>(null);
   const sceneObjectRef = useRef<Object3D | null>(null);
   const hoverLineRef = useRef<FatEdges | null>(null);
@@ -370,6 +393,21 @@ export function ViewportPane({
     readyViewport.renderer.shadowMap.type = BasicShadowMap;
     setViewport(readyViewport);
   }, []);
+
+  // Pause scheduled paints for an offscreen pane or a background tab.
+  // Explicit captures, the document and the fold solver remain independent.
+  useEffect(() => {
+    if (!viewport) return;
+    const visibility = watchVisibility({
+      target: viewport.renderer.domElement,
+      onChange: ({ active }) => viewport.setActive(active),
+    });
+    viewport.setActive(visibility.active);
+    return () => {
+      visibility.dispose();
+      viewport.setActive(true);
+    };
+  }, [viewport]);
 
   useEffect(() => {
     onViewport?.(viewport);
@@ -496,53 +534,18 @@ export function ViewportPane({
   }, [fluteAngle, project.material, project.materialSpec, viewport]);
 
   const artworkSources = artworkImageSources(project);
-  useEffect(() => {
-    if (!viewport || !artworkSources.front) {
-      setFrontArtworkTexture(null);
-      return;
-    }
-    let cancelled = false;
-    setFrontArtworkTexture(null);
-    const texture = new TextureLoader().load(artworkSources.front, () => {
-      if (!cancelled) {
-        setFrontArtworkTexture(texture);
-        viewport.invalidate();
-      }
-    });
-    configureArtworkTexture(texture);
-    return () => {
-      cancelled = true;
-      texture.dispose();
-    };
-  }, [artworkSources.front, viewport]);
-
-  useEffect(() => {
-    if (!viewport || !artworkSources.back) {
-      setBackArtworkTexture(null);
-      return;
-    }
-    let cancelled = false;
-    setBackArtworkTexture(null);
-    const texture = new TextureLoader().load(artworkSources.back, () => {
-      if (!cancelled) {
-        setBackArtworkTexture(texture);
-        viewport.invalidate();
-      }
-    });
-    configureArtworkTexture(texture);
-    return () => {
-      cancelled = true;
-      texture.dispose();
-    };
-  }, [artworkSources.back, viewport]);
+  const front = useArtworkTexture(viewport, artworkSources.front);
+  // A single-sided source prints on both faces. Decode it only once.
+  const back = useArtworkTexture(viewport, artworkSources.back === artworkSources.front ? null : artworkSources.back);
+  const frontArtworkTexture = front.texture;
+  const backArtworkTexture = back.texture;
+  const artworkPending = front.pending || back.pending;
 
   // Tell the owner once the package is drawn with its textures: the scene is built in an effect
   // and each texture arrives on its own, so wait for all of them, then for a painted frame.
   const onDrawnRef = useRef(onDrawn);
   onDrawnRef.current = onDrawn;
   const drawnRef = useRef(false);
-  const artworkPending = (Boolean(artworkSources.front) && !frontArtworkTexture)
-    || (Boolean(artworkSources.back) && !backArtworkTexture);
   useEffect(() => {
     if (drawnRef.current || !viewport || !faceMaterialTexture || artworkPending) return undefined;
     const view = viewport.renderer.domElement.ownerDocument.defaultView ?? window;
@@ -573,7 +576,7 @@ export function ViewportPane({
     // Registered to the authored UVs in both views (artworkTexture.ts).
     applyArtworkPlacement(texture, project.artwork);
     return texture;
-  }, [frontArtworkTexture, project.artwork]);
+  }, [frontArtworkTexture, project.artwork.scale, project.artwork.rotation, project.artwork.x, project.artwork.y]);
   const placedBackArtworkTexture = useMemo(() => {
     const source = backArtworkTexture
       ?? frontArtworkTexture;
@@ -581,7 +584,7 @@ export function ViewportPane({
     const texture = configureArtworkTexture(source.clone());
     applyArtworkPlacement(texture, project.artwork);
     return texture;
-  }, [backArtworkTexture, frontArtworkTexture, project.artwork]);
+  }, [backArtworkTexture, frontArtworkTexture, project.artwork.scale, project.artwork.rotation, project.artwork.x, project.artwork.y]);
   useEffect(
     () => () => {
       placedFrontArtworkTexture?.dispose();
@@ -600,6 +603,15 @@ export function ViewportPane({
     });
   }, [project.material, project.materialSpec]);
 
+  const finishes = viewMode === "3d" && panelColorMode === "artwork" && project.renderMode !== "technical"
+    ? project.artwork.finishes : undefined;
+  const frontFinish = usePrintFinish(placedFrontArtworkTexture, finishes?.front);
+  const backFinish = usePrintFinish(placedBackArtworkTexture, finishes?.back);
+  const printPending = artworkPending || frontFinish.pending || backFinish.pending;
+  const printError = front.failed ? "Could not decode the front artwork. Replace it with a valid image."
+    : back.failed ? "Could not decode the back artwork. Replace it with a valid image."
+    : (frontFinish.error ?? backFinish.error) && "Check the print finish masks. " + (frontFinish.error ?? backFinish.error);
+
   const foldSceneMaterials = useMemo(() => {
     const materialDefinition = materials[project.material];
     return createFoldSceneMaterials({
@@ -610,11 +622,15 @@ export function ViewportPane({
       faceTexture: faceMaterialTexture,
       frontArtworkTexture: placedFrontArtworkTexture,
       backArtworkTexture: placedBackArtworkTexture,
+      frontFinish: frontFinish.material,
+      backFinish: backFinish.material,
       edgeTexture: materialTexture,
       edgeFallbackColor: materialDefinition.color,
     });
   }, [
     faceMaterialTexture,
+    frontFinish.material,
+    backFinish.material,
     materialTexture,
     panelColorMode,
     placedBackArtworkTexture,
@@ -912,6 +928,7 @@ export function ViewportPane({
     sceneDataRef.current = data;
 
     const mesh = new Mesh(data.geometry, foldSceneMaterials.base);
+    mesh.name = "PackCAD stock";
     mesh.castShadow = showShadow && viewMode === "3d";
     // Source faces cast onto the ground but do not receive the moving
     // camera-relative key shadow themselves.
@@ -1164,6 +1181,8 @@ export function ViewportPane({
       }
     }
     viewport.invalidate();
+    group.userData.printPending = printPending;
+    group.userData.printError = printError;
     onSceneObject?.(group);
 
     return () => {
@@ -1223,6 +1242,8 @@ export function ViewportPane({
     interactive,
     model,
     onSceneObject,
+    printPending,
+    printError,
     panelColorMode,
     project.thicknessMm,
     selectedFaceIndex,

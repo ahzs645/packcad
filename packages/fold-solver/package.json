@@ -3,14 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": ["./src/*Worker.ts"],
   "exports": {
     ".": "./src/index.ts",
+    "./mailer": "./src/mailer.ts",
     "./worker": "./src/foldStatusWorker.ts"
   },
   "types": "./src/index.ts",
   "dependencies": {
-    "@atelier/geometry": "file:../../../atelier/packages/geometry",
-    "@atelier/sim": "file:../../../atelier/packages/sim",
+    "@atelier/geometry": "link:../../../atelier/packages/geometry",
+    "@atelier/sim": "link:../../../atelier/packages/sim",
     "@packcad/format": "workspace:*",
     "cdt2d": "^1.0.0",
     "three": "0.188.0"

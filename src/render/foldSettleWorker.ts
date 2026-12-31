@@ -5,7 +5,7 @@ import {
   type SolveWorkerScope,
   type SteadySolverPlugin,
 } from "@atelier/sim";
-import { foldNewtonSequence, inspectRigidFold } from "@packcad/fold-solver";
+import { foldNewtonSequence, inspectRigidFold, summarizeFolds } from "@packcad/fold-solver";
 import type { FoldModel } from "@packcad/format";
 import type {
   CachedFoldSettlement,
@@ -13,15 +13,19 @@ import type {
 } from "./foldSettlement";
 import { settledFoldModel } from "./foldSettlement";
 
+// Status and live settling still run in independent workers with separate
+// cancellation. Share the module URL so the browser downloads the solver once.
 const plugin: SteadySolverPlugin<
   FoldModel,
-  FoldSettlementRequest,
-  CachedFoldSettlement
+  FoldSettlementRequest | "summary",
+  CachedFoldSettlement | ReturnType<typeof summarizeFolds>
 > = {
   id: "packcad.fold-settlement.worker",
   backend: "cpu",
   prepare: async (model) => ({
-    solve: async ({ foldStepIndex, foldAngle }) => {
+    solve: async (request) => {
+      if (request === "summary") return summarizeFolds(model);
+      const { foldStepIndex, foldAngle } = request;
       if (model.assembly) {
         const { positions, maxEdgeError, maxAngleErrorDeg, isSolved } = inspectRigidFold(model, foldStepIndex, foldAngle);
         return { positions, maxEdgeError, maxAngleErrorDeg, converged: isSolved };

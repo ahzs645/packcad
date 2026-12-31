@@ -5,6 +5,9 @@ bundled MailerBox PackCAD/FOLD document, solves its rigid-origami fold sequence,
 result through Atelier's imperative three.js viewport, records edits in Atelier history, and
 exports the folded model or flat dieline.
 
+See [Render studio](docs/studio.md) for camera and light controls, print finishes, transparent PNGs,
+turntable exports, dieline import, draft conflicts and browser checks.
+
 ## Repository map
 
 - `packages/fold-solver/` — app-owned rigid-origami solvers, folding player, thickness rules,
@@ -17,13 +20,16 @@ exports the folded model or flat dieline.
 - `src/viewer/` — the embeddable viewer (`viewer.html`): one project folded and played, with
   no editor, driven from its address and window messages. See [Embedding the viewer](docs/embed.md).
 
-Atelier packages are workspace-external `file:` dependencies. `three` is pinned to `0.188.0`,
+Atelier packages are sibling `link:` dependencies. Check out `atelier/` next to `packcad/` at the
+revision pinned in [CI](.github/workflows/ci.yml). Use Node 22.13 or newer and pnpm 9.
+`three` is pinned to `0.188.0`,
 and Vite deduplicates it so the viewport and application always share one runtime instance.
 
 ## Commands
 
 ```sh
-pnpm install
+(cd ../atelier && pnpm install --frozen-lockfile)
+pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
 pnpm lint
@@ -31,7 +37,7 @@ pnpm build
 ```
 
 Validation uses strict TypeScript, Vitest, and ESLint. `pnpm build` also produces the Vite
-production bundle.
+production bundle. Run `pnpm dev` for local editing or `pnpm preview` to serve a production build.
 
 ## Folding samples
 

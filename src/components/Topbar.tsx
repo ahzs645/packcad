@@ -156,7 +156,7 @@ export function Topbar({
                 Copy Project URL
               </button>
               <span className="menu-label">
-                LOCAL DRAFTS · {saveState === "saving" ? "SAVING…" : "SAVED"}
+                LOCAL DRAFTS · {{ saved: "SAVED", saving: "SAVING…", error: "SAVE FAILED", conflict: "CONFLICT" }[saveState]}
               </span>
               {drafts.length === 0 ? (
                 <span className="menu-empty">No local drafts</span>

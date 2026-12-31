@@ -1,7 +1,9 @@
 import {
   createDoc,
   Editor,
+  DraftConflictError,
   type DocumentAutosave,
+  type DocumentAutosaveOptions,
   type LocalDocumentMetadata,
 } from "@atelier/core";
 import type { PackagingProject } from "@packcad/format";
@@ -9,7 +11,7 @@ import { createCommandRegistry } from "../model/commands";
 
 export const PROJECT_AUTOSAVE_DEBOUNCE_MS = 800;
 
-export type ProjectSaveState = "saved" | "saving" | "error";
+export type ProjectSaveState = "saved" | "saving" | "error" | "conflict";
 
 export interface ProjectDocumentStore {
   save(
@@ -23,7 +25,7 @@ export interface ProjectDocumentStore {
   autosave(
     documentId: string,
     getSnapshot: () => PackagingProject,
-    options: { debounceMs: number },
+    options: DocumentAutosaveOptions,
   ): DocumentAutosave;
 }
 
@@ -58,69 +60,81 @@ export function createProjectEditor(
 }
 
 export interface ProjectAutosaveBinding {
+  readonly dirty: boolean;
   flush(): Promise<void>;
   dispose(): void;
 }
 
-/**
- * Connects document changes to LocalDocumentStore's debounced autosave.
- *
- * The status timer is registered before `schedule()`, so at the end of the
- * debounce window `flush()` cancels the store timer and awaits the one save
- * that makes the "Saved" indicator truthful.
- */
+/** One timer and one in-flight write per editor. Opening a saved document is
+ * read-only. A stale editor keeps its in-memory content for conflict recovery. */
 export function bindProjectAutosave(
   editor: Editor<PackagingProject>,
   store: ProjectDocumentStore,
   documentId: string,
   onStateChange: (state: ProjectSaveState) => void,
   debounceMs = PROJECT_AUTOSAVE_DEBOUNCE_MS,
+  onSaved?: (metadata: LocalDocumentMetadata) => void,
 ): ProjectAutosaveBinding {
-  const autosave = store.autosave(
-    documentId,
-    () => editor.content,
-    { debounceMs },
-  );
-  let statusTimer: ReturnType<typeof setTimeout> | null = null;
+  const autosave = store.autosave(documentId, () => editor.content, { debounceMs, scheduleInitial: false, onSaved });
+  let timer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
+  let acknowledged = 0;
+  let generation = 0;
+  let saving: Promise<void> | null = null;
+  let conflict: DraftConflictError | null = null;
 
-  const flush = async (): Promise<void> => {
-    if (disposed) return;
-    if (statusTimer !== null) {
-      clearTimeout(statusTimer);
-      statusTimer = null;
-    }
+  const clear = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  };
+  const write = async () => {
     try {
-      await autosave.flush();
+      // An edit made while a write is pending must not be marked saved by
+      // that older write. A navigation flush waits for the new edit as well.
+      while (!disposed && acknowledged !== generation) {
+        const target = generation;
+        await autosave.flush();
+        acknowledged = target;
+      }
       if (!disposed) onStateChange("saved");
-    } catch {
-      if (!disposed) onStateChange("error");
-      throw new Error("Could not save the current draft.");
+    } catch (error) {
+      if (error instanceof DraftConflictError) conflict = error;
+      if (!disposed) onStateChange(conflict ? "conflict" : "error");
+      throw error;
+    } finally {
+      saving = null;
     }
   };
-
+  const flush = async (): Promise<void> => {
+    if (disposed) return;
+    clear();
+    if (conflict) {
+      onStateChange("conflict");
+      throw conflict;
+    }
+    if (acknowledged === generation) return;
+    saving ??= write();
+    await saving;
+  };
   const unsubscribe = editor.on("doc", () => {
     if (disposed) return;
+    ++generation;
+    if (conflict) return;
     onStateChange("saving");
-    if (statusTimer !== null) clearTimeout(statusTimer);
-    statusTimer = setTimeout(() => {
-      statusTimer = null;
-      void flush().catch(() => {
-        // The status callback exposes the failure without creating an
-        // unhandled rejection from a timer-driven save.
-      });
+    clear();
+    timer = setTimeout(() => {
+      void flush().catch(() => { /* The state callback already exposed this error. */ });
     }, Math.max(0, debounceMs));
-    autosave.schedule();
   });
 
   return {
+    get dirty() { return acknowledged !== generation; },
     flush,
-    dispose: () => {
+    dispose() {
       if (disposed) return;
       disposed = true;
       unsubscribe();
-      if (statusTimer !== null) clearTimeout(statusTimer);
-      statusTimer = null;
+      clear();
       autosave.dispose();
     },
   };

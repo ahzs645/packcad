@@ -168,7 +168,7 @@ function pathSegments(d: string, stroke: string): Segment[] {
 }
 
 /** Extract all line segments from an SVG string, tagged with stroke colour. */
-export function parseSvgSegments(svg: string): Segment[] {
+export function parseSvgSegments(svg: string, documentSize = false): Segment[] {
   // Atelier owns raw SVG path parsing. Convert its neutral millimetre drawing
   // back into the FOLD importer’s 72 px/in coordinate frame, retaining the
   // source stroke colour for PackCAD's crease-assignment filters.
@@ -177,7 +177,9 @@ export function parseSvgSegments(svg: string): Segment[] {
   // tolerance; the reference instead keeps each curve whole and discretises it
   // later on its own terms (see `curveSubdivision`), which is what decides where
   // a curved crease's free vertices sit and therefore how it bends.
-  const drawing = fromSVG(svg, { unit: "px", dpi: SVG_PPI, preserveCurves: true });
+  const drawing = fromSVG(svg, {
+    unit: documentSize ? "document" : "px", dpi: SVG_PPI, preserveCurves: true, resolveGroups: documentSize,
+  });
   const pxPerMm = SVG_PPI / 25.4;
   const toPx = (point: { x: number; y: number }): Pt => ({
     x: point.x * pxPerMm,
@@ -211,7 +213,7 @@ export function parseSvgSegments(svg: string): Segment[] {
       });
     }
   }
-  if (engineSegments.length > 0) return engineSegments;
+  if (engineSegments.length > 0 || documentSize) return engineSegments;
 
   // Keep the small legacy scanner as a fallback for malformed-but-recoverable
   // captures that Atelier correctly declines to turn into drawable polylines.
@@ -409,7 +411,50 @@ function splitIntersections(
  * traversal, and normalizes UVs to the bounding box.
  */
 export function buildFoldFromSvg(svg: string, filters: ImportSvgFilter[] = []): ParsedFold {
-  const segs = parseSvgSegments(svg).filter((s) => Math.hypot(s.a.x - s.b.x, s.a.y - s.b.y) > 1e-6);
+  return buildFoldFromSegments(parseSvgSegments(svg), filters);
+}
+
+/** Document imports can contain a score ending exactly on an unsplit cut
+ * line. Split the straight segment at each welded T-junction before looking
+ * for proper crossings. Existing embedded FOLD documents keep their topology. */
+function connectJunctions(
+  points: Pt[], edges: [number, number][], assignments: string[], curves: Array<Cubic | null>,
+) {
+  const count = edges.length;
+  for (let i = 0; i < count; ++i) {
+    if (curves[i]) continue;
+    const [a, b] = edges[i];
+    const p = points[a], q = points[b];
+    const dx = q.x - p.x, dy = q.y - p.y;
+    const length2 = dx * dx + dy * dy;
+    const hits: { t: number; id: number }[] = [];
+    for (let id = 0; id < points.length; ++id) {
+      if (id === a || id === b) continue;
+      const u = points[id].x - p.x, v = points[id].y - p.y;
+      const t = (u * dx + v * dy) / length2;
+      if (t <= 0 || t >= 1) continue;
+      if ((u * dy - v * dx) ** 2 <= VERTEX_MERGE_TOL_PX ** 2 * length2) hits.push({ t, id });
+    }
+    if (!hits.length) continue;
+    hits.sort((l, r) => l.t - r.t);
+    edges[i] = [a, hits[0].id];
+    hits.forEach(({ id }, j) => {
+      edges.push([id, hits[j + 1]?.id ?? b]);
+      assignments.push(assignments[i]);
+      curves.push(null);
+    });
+  }
+}
+
+export function buildFoldFromSegments(
+  segs: Segment[],
+  filters: ImportSvgFilter[] = [],
+  options: {
+    joinEnds?: boolean;
+    assign?: (stroke: string) => string;
+    onDiscard?: (dangling: number) => void;
+  } = {},
+): ParsedFold {
 
   // Tolerance weld: a spatial hash keyed by round(p / tol); a point merges onto
   // any existing vertex within `tol` distance across the 3x3 neighbour cells.
@@ -458,6 +503,7 @@ export function buildFoldFromSvg(svg: string, filters: ImportSvgFilter[] = []): 
   let edgeCurves: Array<Cubic | null> = [];
   const seenE = new Set<string>();
   for (const s of segs) {
+    if (Math.hypot(s.a.x - s.b.x, s.a.y - s.b.y) <= 1e-6) continue;
     const a = vid(s.a);
     const b = vid(s.b);
     if (a === b) continue; // self-loop (reference E_w7p9): drop
@@ -468,13 +514,14 @@ export function buildFoldFromSvg(svg: string, filters: ImportSvgFilter[] = []): 
     if (seenE.has(k)) continue;
     seenE.add(k);
     edges.push([a, b]);
-    edgeAssign.push(assignmentFor(s.stroke, filters));
+    edgeAssign.push(options.assign?.(s.stroke) ?? assignmentFor(s.stroke, filters));
     // Anchored on the welded vertices so the curve's ends cannot drift off them.
     edgeCurves.push(curve);
   }
 
   // Split edge-edge crossings (insert shared vertices), then dedup any edge a
   // split happened to recreate.
+  if (options.joinEnds) connectJunctions(verts, edges, edgeAssign, edgeCurves);
   splitIntersections(verts, edges, edgeAssign, edgeCurves, vid);
   {
     const uniq = new Map<string, number>();
@@ -525,6 +572,7 @@ export function buildFoldFromSvg(svg: string, filters: ImportSvgFilter[] = []): 
       keptAssign.push(edgeAssign[i]);
       keptCurves.push(edgeCurves[i] ?? null);
     });
+    options.onDiscard?.(edges.length - keptEdges.length);
     // Compact the vertex list to what survived, so no orphan points remain.
     const remap = new Int32Array(verts.length).fill(-1);
     const kept: Pt[] = [];
@@ -540,7 +588,7 @@ export function buildFoldFromSvg(svg: string, filters: ImportSvgFilter[] = []): 
     edgeAssign = keptAssign;
     edgeCurves = keptCurves;
     verts.length = 0;
-    verts.push(...kept);
+    for (const point of kept) verts.push(point);
   }
 
   // Half-edge planar face detection. Order the edges around a vertex by the
@@ -657,12 +705,15 @@ export function buildFoldFromSvg(svg: string, filters: ImportSvgFilter[] = []): 
   // and buildFoldModel re-derives a globally-consistent winding, so the topology
   // is unaffected.
   const coords = verts.map((p) => [p.x, -p.y] as [number, number]);
-  const xs = coords.map((p) => p[0]);
-  const ys = coords.map((p) => p[1]);
-  const minX = Math.min(...xs, 0);
-  const minY = Math.min(...ys, 0);
-  const spanX = Math.max(...xs) - minX || 1;
-  const spanY = Math.max(...ys) - minY || 1;
+  let minX = 0, minY = 0, maxX = -Infinity, maxY = -Infinity;
+  for (const [x, y] of coords) {
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+  const spanX = maxX - minX || 1;
+  const spanY = maxY - minY || 1;
 
   // Curved edges carry their two handles as indices into controlPoints_coords,
   // the same shape a document-embedded FOLD uses, so `subdivideCurvedEdges`

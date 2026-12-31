@@ -1,4 +1,3 @@
-import sourceFixture from "./fixtures/mailerBox.packcad.json";
 import milkCartonFixture from "./fixtures/milkCarton.packcad.json";
 import curvedBoxFixture from "./fixtures/curvedBox.packcad.json";
 import pillowBoxFixture from "./fixtures/pillowBox.packcad.json";
@@ -14,9 +13,7 @@ import {
 // goes through exactly the same parse-and-solve path as a user-opened file, so
 // nothing here can make a bundled fixture behave differently from an import.
 
-export function createMailerBoxProject(): PackagingProject {
-  return packCadProjectToProject(sourceFixture as PackCadProjectFile);
-}
+export { createMailerBoxProject } from "./mailer";
 
 export function createMilkCartonProject(): PackagingProject {
   return packCadProjectToProject(milkCartonFixture as PackCadProjectFile);

@@ -4,6 +4,8 @@ import {
   materialCatalog,
   materialCatalogByGroup,
   type PackagingProject,
+  type PrintFinish,
+  type PrintSide,
 } from "@packcad/format";
 import { Fragment, useRef, useState } from "react";
 import { packCadLogo } from "../assets/sourceChrome";
@@ -12,6 +14,7 @@ import type { PackCadSampleCategory, PackCadSampleDefinition } from "../model/sa
 import type { UiPreferences } from "../model/uiPreferences";
 import type { FoldStatusState } from "../render/foldStatus";
 import { Icon } from "./Icon";
+import { PrintFinishes } from "./PrintFinishes";
 
 export const DIELINE_FILE_ACCEPT = ".svg,.dxf,.txt,.json";
 
@@ -64,6 +67,7 @@ interface SourceSidebarProps {
     fileName: string | null,
   ) => void;
   onFlipArtwork: () => void;
+  onSetFinishes: (side: PrintSide, layers: PrintFinish[]) => void;
   onSetArtworkColor: (color: string) => void;
   onUpdatePreferences: (patch: Partial<UiPreferences>) => void;
   onSaveDraft: () => void;
@@ -93,6 +97,7 @@ export function SourceSidebar({
   onSetThickness,
   onSetArtwork,
   onFlipArtwork,
+  onSetFinishes,
   onSetArtworkColor,
   onUpdatePreferences,
   onSaveDraft,
@@ -154,6 +159,7 @@ export function SourceSidebar({
         </button>
         {openSection === "samples" ? (
           <div className="workflow-panel sample-library" data-testid="sample-library">
+            {samples.length === 0 ? <p role="status">Loading samples…</p> : null}
             <label className="sample-filter">
               <span>Show</span>
               <select
@@ -400,6 +406,8 @@ export function SourceSidebar({
                 onChange={(event) => onSetArtworkColor(event.target.value)}
               />
             </label>
+            <PrintFinishes key={activeDocumentId} finishes={project.artwork.finishes}
+              hasPrint={Boolean(sources.front || sources.back)} onChange={onSetFinishes} />
           </div>
         ) : null}
       </section>

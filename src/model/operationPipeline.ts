@@ -26,6 +26,14 @@ function cloneDesign(design: PackCadDesign): PackCadDesign {
 /** Apply an edited design back onto a project, re-deriving fold/material state. */
 export function applyDesign(project: PackagingProject, design: PackCadDesign): PackagingProject {
   const derived = deriveFromDesign(design);
+  // Editing a crease or keyframe does not change the stock chosen in the
+  // material panel. A newly imported or modified thickness still takes effect.
+  if (project.design && project.design.id === design.id
+      && project.design.modifiers.OPERATION_THICKNESS === design.modifiers.OPERATION_THICKNESS) {
+    derived.thicknessMm = project.thicknessMm;
+    derived.material = project.material;
+    derived.materialSpec = project.materialSpec;
+  }
   // An authored rigid-panel project keeps its explicit playback choice when
   // an operation edit rebuilds the model. Unmarked projects retain the default.
   const rigidTimeline = project.foldModel?.rigidTimeline;

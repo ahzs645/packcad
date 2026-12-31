@@ -5,3 +5,5 @@ export * from "./foldGeometry";
 export * from "./curveSubdivision";
 export * from "./svgFold";
 export * from "./materialCatalog";
+export * from "./printFinishes";
+export * from "./dielineImport";

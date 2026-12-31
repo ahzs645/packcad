@@ -91,11 +91,11 @@ importers:
   packages/fold-solver:
     dependencies:
       '@atelier/geometry':
-        specifier: file:../../../atelier/packages/geometry
-        version: file:../atelier/packages/geometry
+        specifier: link:../../../atelier/packages/geometry
+        version: link:../../../atelier/packages/geometry
       '@atelier/sim':
-        specifier: file:../../../atelier/packages/sim
-        version: file:../atelier/packages/sim
+        specifier: link:../../../atelier/packages/sim
+        version: link:../../../atelier/packages/sim
       '@packcad/format':
         specifier: workspace:*
         version: link:../packcad-format
@@ -109,27 +109,13 @@ importers:
   packages/packcad-format:
     dependencies:
       '@atelier/geometry':
-        specifier: file:../../../atelier/packages/geometry
-        version: file:../atelier/packages/geometry
+        specifier: link:../../../atelier/packages/geometry
+        version: link:../../../atelier/packages/geometry
       '@atelier/io':
-        specifier: file:../../../atelier/packages/io
-        version: file:../atelier/packages/io(three@0.188.0)
+        specifier: link:../../../atelier/packages/io
+        version: link:../../../atelier/packages/io
 
 packages:
-
-  '@atelier/core@file:../atelier/packages/core':
-    resolution: {directory: ../atelier/packages/core, type: directory}
-
-  '@atelier/geometry@file:../atelier/packages/geometry':
-    resolution: {directory: ../atelier/packages/geometry, type: directory}
-
-  '@atelier/io@file:../atelier/packages/io':
-    resolution: {directory: ../atelier/packages/io, type: directory}
-    peerDependencies:
-      three: '>=0.170.0'
-
-  '@atelier/sim@file:../atelier/packages/sim':
-    resolution: {directory: ../atelier/packages/sim, type: directory}
 
   '@dimforge/rapier3d-compat@0.21.0':
     resolution: {integrity: sha512-tCl1HPGwOhn5aCQbgqWbOH+Nx/5fnr3IPAnzQuR7zIhC/raqi2yxC6LhvZqjdI2El5hQgY5RDAwDrAjAi2FdPA==}
@@ -544,9 +530,6 @@ packages:
   deep-is@0.1.4:
     resolution: {integrity: sha512-oIPzksmTg4/MriiaYGO+okXDT7ztn/w3Eptv/+gSIdMdKsJo0u4CfYNFJPy+4SKMuCqGw2wxnA+URMg3t8a/bQ==}
 
-  delaunator@5.1.0:
-    resolution: {integrity: sha512-AGrQ4QSgssa1NGmWmLPqN5NY2KajF5MqxetNEO+o0n3ZwZZeTmt7bBnvzHWrmkZFxGgr4HdyFgelzgi06otLuQ==}
-
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
@@ -888,9 +871,6 @@ packages:
   robust-orientation@1.2.1:
     resolution: {integrity: sha512-FuTptgKwY6iNuU15nrIJDLjXzCChWB+T4AvksRtwPS/WZ3HuP1CElCm1t+OBfgQKfWbtZIawip+61k7+buRKAg==}
 
-  robust-predicates@3.0.3:
-    resolution: {integrity: sha512-NS3levdsRIUOmiJ8FZWCP7LG3QpJyrs/TE0Zpf1yvZu8cAJJ6QMW92H1c7kWpdIHo8RvmLxN/o2JXTKHp74lUA==}
-
   robust-scale@1.0.2:
     resolution: {integrity: sha512-jBR91a/vomMAzazwpsPTPeuTPPmWBacwA+WYGNKcRGSh6xweuQ2ZbjRZ4v792/bZOhRKXRiQH0F48AvuajY0tQ==}
 
@@ -1103,25 +1083,6 @@ packages:
     engines: {node: '>=10'}
 
 snapshots:
-
-  '@atelier/core@file:../atelier/packages/core':
-    dependencies:
-      '@atelier/geometry': file:../atelier/packages/geometry
-
-  '@atelier/geometry@file:../atelier/packages/geometry':
-    dependencies:
-      delaunator: 5.1.0
-
-  '@atelier/io@file:../atelier/packages/io(three@0.188.0)':
-    dependencies:
-      '@atelier/core': file:../atelier/packages/core
-      '@atelier/geometry': file:../atelier/packages/geometry
-      three: 0.188.0
-
-  '@atelier/sim@file:../atelier/packages/sim':
-    dependencies:
-      '@atelier/core': file:../atelier/packages/core
-      '@atelier/geometry': file:../atelier/packages/geometry
 
   '@dimforge/rapier3d-compat@0.21.0': {}
 
@@ -1532,10 +1493,6 @@ snapshots:
 
   deep-is@0.1.4: {}
 
-  delaunator@5.1.0:
-    dependencies:
-      robust-predicates: 3.0.3
-
   detect-libc@2.1.2: {}
 
   es-module-lexer@2.3.1: {}
@@ -1842,8 +1799,6 @@ snapshots:
       robust-subtract: 1.0.0
       robust-sum: 1.0.0
       two-product: 1.0.2
-
-  robust-predicates@3.0.3: {}
 
   robust-scale@1.0.2:
     dependencies:

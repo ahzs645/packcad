@@ -24,7 +24,7 @@ export function createFoldSettlementWorkerPlugin(): FoldSettlementPlugin {
     id: "packcad.fold-settlement",
     createWorker: () => new Worker(
       new URL("./foldSettleWorker.ts", import.meta.url),
-      { type: "module" },
+      { type: "module", name: "PackCAD fold pose" },
     ),
     cancelMode: "terminate",
     mapError: (message) => new Error(

@@ -31,8 +31,8 @@ function createFoldStatusWorkerPlugin(): FoldStatusPlugin {
   return createWorkerSteadySolverPlugin({
     id: "packcad.fold-status",
     createWorker: () => new Worker(
-      new URL("../../packages/fold-solver/src/foldStatusWorker.ts", import.meta.url),
-      { type: "module" },
+      new URL("./foldSettleWorker.ts", import.meta.url),
+      { type: "module", name: "PackCAD fold status" },
     ),
     cancelMode: "terminate",
   });

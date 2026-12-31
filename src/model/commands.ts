@@ -1,9 +1,12 @@
+import { checkFinishes, type PrintFinish, type PrintSide } from "@packcad/format";
+import { flipArtwork, replaceArtwork } from "./artworkPlacement";
 import {
   CommandRegistry,
   type CommandDef,
 } from "@atelier/core";
 import type {
   CameraProjection,
+  DielinePlan,
   CameraPreset,
   PackCadDesign,
   PackagingProject,
@@ -79,11 +82,11 @@ export function createCommandRegistry(): CommandRegistry<PackagingProject> {
   };
 
   add(command("project.new", "New project", [], () => startNewProject()));
-  add(command<{ fileName: string; text: string }>(
+  add(command<{ fileName: string; text: string; prepared?: DielinePlan; angle?: number }>(
     "project.importDieline",
     "Import dieline",
-    ["fileName", "text"],
-    (project, params) => importDieline(project, params.fileName, params.text),
+    ["fileName", "text", "prepared", "angle"],
+    (project, params) => importDieline(project, params.fileName, params.text, params.prepared, params.angle),
   ));
   add(command<{ material: string }>("material.select", "Select material", ["material"], (project, params) =>
     selectMaterial(project, params.material)));
@@ -109,6 +112,19 @@ export function createCommandRegistry(): CommandRegistry<PackagingProject> {
     ],
     setArtworkPlacement,
   ));
+  add(command<{ side: PrintSide; layers: PrintFinish[] }>(
+    "artwork.setFinishes", "Edit print finishes", ["side", "layers"],
+    (project, { side, layers }) => {
+      const finishes = { ...project.artwork.finishes, [side]: layers };
+      checkFinishes(finishes);
+      return { ...project, artwork: { ...project.artwork, finishes } };
+    },
+  ));
+  add(command<{ side: PrintSide; dataUrl: string | null; fileName: string | null }>(
+    "artwork.replace", "Change artwork", ["side", "dataUrl", "fileName"],
+    (project, { side, dataUrl, fileName }) => replaceArtwork(project, side, dataUrl, fileName),
+  ));
+  add(command("artwork.flip", "Flip exterior and interior", [], flipArtwork));
   add(command("artwork.resetPlacement", "Reset artwork placement", [], resetArtworkPlacement));
   add(command<{ viewMode: ViewMode }>("view.setMode", "Change view mode", ["viewMode"], (project, params) =>
     setViewMode(project, params.viewMode)));

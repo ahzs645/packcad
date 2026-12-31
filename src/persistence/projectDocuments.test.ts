@@ -1,6 +1,7 @@
-import type {
-  DocumentAutosave,
-  LocalDocumentMetadata,
+import {
+  DraftConflictError,
+  type DocumentAutosave,
+  type LocalDocumentMetadata,
 } from "@atelier/core";
 import { createMailerBoxProject } from "@packcad/fold-solver";
 import type { PackagingProject } from "@packcad/format";
@@ -47,7 +48,7 @@ class MemoryProjectStore implements ProjectDocumentStore {
   autosave(
     documentId: string,
     getSnapshot: () => PackagingProject,
-    { debounceMs }: { debounceMs: number },
+    { debounceMs, scheduleInitial = true }: { debounceMs: number; scheduleInitial?: boolean },
   ): DocumentAutosave {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let disposed = false;
@@ -69,7 +70,7 @@ class MemoryProjectStore implements ProjectDocumentStore {
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(() => void flush(), debounceMs);
     };
-    schedule();
+    if (scheduleInitial) schedule();
     return {
       schedule,
       flush,
@@ -105,7 +106,7 @@ describe("project document persistence", () => {
     );
 
     await vi.advanceTimersByTimeAsync(180);
-    store.autosaveWrites.length = 0;
+    expect(store.autosaveWrites).toHaveLength(0);
     editor.execute("material.setThickness", { thicknessMm: 2 });
     await vi.advanceTimersByTimeAsync(100);
     editor.execute("view.setProjection", { projection: "perspective" });
@@ -120,6 +121,66 @@ describe("project document persistence", () => {
     });
     expect(states).toEqual(["saving", "saving", "saved"]);
 
+    binding.dispose();
+    editor.dispose();
+  });
+
+  it("does not save just because another tab opened or flushed the document", async () => {
+    vi.useFakeTimers();
+    const store = new MemoryProjectStore();
+    const editor = createProjectEditor(createMailerBoxProject());
+    const changed = vi.fn();
+    const binding = bindProjectAutosave(editor, store, "existing", changed, 80);
+    await vi.advanceTimersByTimeAsync(160);
+    await binding.flush();
+    expect(binding.dirty).toBe(false);
+    expect(store.autosaveWrites).toHaveLength(0);
+    expect(changed).not.toHaveBeenCalled();
+    binding.dispose();
+    editor.dispose();
+  });
+
+  it("keeps a conflicting edit locally and pauses future writes until recovery", async () => {
+    vi.useFakeTimers();
+    const store = new MemoryProjectStore();
+    const editor = createProjectEditor(createMailerBoxProject());
+    const changed = vi.fn();
+    const binding = bindProjectAutosave(editor, store, "stale", changed, 10);
+    const save = vi.spyOn(store, "save").mockRejectedValueOnce(new DraftConflictError());
+    editor.execute("material.setThickness", { thicknessMm: 2 });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(changed).toHaveBeenLastCalledWith("conflict");
+    editor.execute("material.setThickness", { thicknessMm: 3 });
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(binding.flush()).rejects.toBeInstanceOf(DraftConflictError);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(editor.content.thicknessMm).toBe(3);
+    expect(binding.dirty).toBe(true);
+    binding.dispose();
+    editor.dispose();
+  });
+
+  it("waits for edits made during a save before acknowledging a navigation flush", async () => {
+    vi.useFakeTimers();
+    const store = new MemoryProjectStore();
+    const editor = createProjectEditor(createMailerBoxProject());
+    const changed = vi.fn();
+    const binding = bindProjectAutosave(editor, store, "busy", changed, 80);
+    let release!: () => void;
+    const first = new Promise<void>(resolve => { release = resolve; });
+    const save = store.save.bind(store);
+    vi.spyOn(store, "save").mockImplementationOnce(async (...args) => { await first; return save(...args); });
+    editor.execute("material.setThickness", { thicknessMm: 1 });
+    const pending = binding.flush();
+    editor.execute("material.setThickness", { thicknessMm: 3 });
+    const navigation = binding.flush();
+    expect(binding.dirty).toBe(true);
+    expect(changed).not.toHaveBeenCalledWith("saved");
+    release();
+    await Promise.all([pending, navigation]);
+    expect(store.autosaveWrites.map(doc => doc.thicknessMm)).toEqual([1, 3]);
+    expect(changed).toHaveBeenLastCalledWith("saved");
+    expect(binding.dirty).toBe(false);
     binding.dispose();
     editor.dispose();
   });

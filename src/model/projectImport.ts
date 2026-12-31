@@ -1,4 +1,5 @@
 import {
+  checkFinishes,
   importPackCadProject,
   type PackagingProject,
 } from "@packcad/format";
@@ -35,7 +36,12 @@ export function projectFromUnknown(parsed: unknown): PackagingProject {
   if (isRecord(parsed) && parsed.app_id === "PACKCAD_MOCKUP") {
     return importPackCadProject(JSON.stringify(parsed));
   }
-  if (isPackagingProject(parsed)) return restoreDerivedSampleMetadata(parsed);
+  if (isPackagingProject(parsed)) {
+    const sides = parsed.artwork?.sourceSides;
+    if (sides !== undefined && sides !== "normal" && sides !== "flipped") throw new Error("Invalid artwork sides.");
+    if (parsed.artwork?.finishes !== undefined) checkFinishes(parsed.artwork.finishes);
+    return restoreDerivedSampleMetadata(parsed);
+  }
   throw new Error("Unsupported PackCAD project document");
 }
 

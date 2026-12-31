@@ -1,3 +1,4 @@
+import type { PrintFinishes } from "./printFinishes";
 import type { FoldModel } from "./foldGeometry";
 import type { PackCadDesign } from "./packcadProject";
 
@@ -46,6 +47,10 @@ export type DielineSource = {
 };
 
 export type ArtworkPlacement = {
+  finishes?: PrintFinishes;
+  /** Resolve unchanged sides from the design, without duplicating its images.
+   * Older projects with one uploaded override use it on both sides. */
+  sourceSides?: "normal" | "flipped";
   x: number;
   y: number;
   scale: number;

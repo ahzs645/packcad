@@ -1,6 +1,8 @@
 import {
   addFoldingStep,
-  createImportedDieline,
+  planDieline,
+  replaceDieline,
+  type DielinePlan,
   createProject,
   materials,
   resetFolding,
@@ -31,11 +33,10 @@ export function importDieline(
   project: PackagingProject,
   fileName: string,
   text: string,
+  prepared?: DielinePlan,
+  angle = 0,
 ): PackagingProject {
-  return {
-    ...project,
-    dieline: createImportedDieline(fileName, text),
-  };
+  return replaceDieline(project, fileName, prepared ?? planDieline(fileName, text), angle);
 }
 
 export function selectMaterial(

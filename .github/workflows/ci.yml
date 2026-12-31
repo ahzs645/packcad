@@ -20,6 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ahzs645/atelier
+          ref: e5b57c61a49486773dcbc8358e5394de94f38edc
           path: atelier
 
       - name: Set up pnpm
@@ -53,4 +54,8 @@ jobs:
 
       - name: Lint
         run: pnpm lint
+        working-directory: packcad
+
+      - name: Build editor and viewer with the Pages base path
+        run: BASE_PATH=/packcad/ pnpm build
         working-directory: packcad

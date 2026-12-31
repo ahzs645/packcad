@@ -1,8 +1,7 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
-import { rmSync } from "node:fs";
+import { atelierStudio } from "@atelier/render/vite";
 import { fileURLToPath } from "node:url";
-import type { Plugin } from "vite";
 
 // Two pages: the editor (index.html) and the embeddable viewer (viewer.html, src/viewer/). A host
 // that only embeds the viewer builds it alone with PACKCAD_ENTRY=viewer, which leaves the editor,
@@ -14,21 +13,13 @@ const pages = {
 const entry = process.env.PACKCAD_ENTRY;
 const input = entry === "viewer" ? { viewer: pages.viewer } : pages;
 
-// public/denoiser holds the render dialog's model weights (3.6 MB), which only the editor uses.
-const viewerOnlyPublic: Plugin = {
-  name: "packcad-viewer-only-public",
-  apply: "build",
-  writeBundle(options) {
-    if (options.dir) rmSync(`${options.dir}/denoiser`, { recursive: true, force: true });
-  },
-};
-
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
   build: {
+    license: { fileName: "THIRD-PARTY-LICENSES.md" },
     rolldownOptions: { input },
   },
-  plugins: entry === "viewer" ? [react(), viewerOnlyPublic] : [react()],
+  plugins: [react(), atelierStudio()],
   resolve: {
     dedupe: ["react", "react-dom", "three"],
   },

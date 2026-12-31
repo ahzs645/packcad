@@ -1,19 +1,19 @@
 import {
+  DraftConflictError,
   LocalDocumentStore,
   makeUid,
   type LocalDocumentMetadata,
 } from "@atelier/core";
 import { toDXF, toHPGL, toSVG, toTiledPDF } from "@atelier/io";
 import { downloadBlob, downloadText, toPNG } from "@atelier/io/browser";
-import { toGLTF } from "@atelier/io/three";
 import { useEditor } from "@atelier/react";
 import type { Viewport } from "@atelier/viewport";
-import { createMailerBoxProject } from "@packcad/fold-solver";
 import type {
+  DielinePlan,
   PackagingProject,
   PanelId,
 } from "@packcad/format";
-import { materialCatalog } from "@packcad/format";
+import { createProject, materialCatalog } from "@packcad/format";
 import type { Object3D } from "three";
 import {
   lazy,
@@ -26,10 +26,11 @@ import {
   type DragEvent,
 } from "react";
 import { packCadLogo } from "./assets/sourceChrome";
+import { DraftConflict } from "./components/DraftConflict";
 import { Inspector } from "./components/Inspector";
 import { Icon } from "./components/Icon";
 import { PreferencesDialog } from "./components/PreferencesDialog";
-import { SourceSidebar } from "./components/SourceSidebar";
+import { DIELINE_FILE_ACCEPT, SourceSidebar } from "./components/SourceSidebar";
 import { Topbar, type ExportFormat, type OpenMenu } from "./components/Topbar";
 import { ViewportWorkspace } from "./components/ViewportWorkspace";
 import { anglesFromDirection, cameraFromViewport } from "./illustration/camera";
@@ -41,10 +42,6 @@ import {
   pdfBytesFromFile,
   projectFromFile,
 } from "./model/projectFileImport";
-import {
-  createPackCadSampleProject,
-  packCadSampleLibrary,
-} from "./model/sampleLibrary";
 import {
   defaultUiPreferences,
   loadUiPreferences,
@@ -69,16 +66,16 @@ import {
 } from "./render/foldStatus";
 import { useFoldSettlement } from "./render/useFoldSettlement";
 
+const DielineDialog = lazy(async () => ({ default: (await import("./components/DielineDialog")).DielineDialog }));
+
 type ImportNotice = {
   kind: "success" | "error";
   message: string;
 };
 
 const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
-const RenderDialog = lazy(async () => {
-  const module = await import("./components/RenderDialog");
-  return { default: module.RenderDialog };
-});
+type RenderModule = typeof import("./components/RenderDialog");
+type SampleModule = typeof import("./model/sampleLibrary");
 
 function useIsMobile(): boolean {
   const [isMobile, setIsMobile] = useState(
@@ -100,7 +97,7 @@ function projectFromRoute(): ProjectSnapshot | null {
       "project",
     );
     if (!encoded) return null;
-    return JSON.parse(encoded) as ProjectSnapshot;
+    return projectFromUnknown(JSON.parse(encoded));
   } catch {
     return null;
   }
@@ -108,11 +105,12 @@ function projectFromRoute(): ProjectSnapshot | null {
 
 const routeProject = projectFromRoute();
 const initialEditor = createProjectEditor(
-  routeProject ?? createMailerBoxProject(),
+  routeProject ?? createProject(),
   { name: routeProject ? "Shared PackCAD project" : "Mailer Box" },
 );
 const documentStore = new LocalDocumentStore<PackagingProject>({
   dbName: "packcad-documents",
+  guardWrites: true,
 });
 
 export default function App() {
@@ -125,6 +123,8 @@ export default function App() {
   const [drafts, setDrafts] = useState<LocalDocumentMetadata[]>([]);
   const [persistenceReady, setPersistenceReady] = useState(false);
   const [saveState, setSaveState] = useState<ProjectSaveState>("saved");
+  const [dieline, setDieline] = useState<{ name: string; text: string } | null>(null);
+  const [draftConflict, setDraftConflict] = useState(false);
   const [restoredDraftName, setRestoredDraftName] = useState<string | null>(null);
   const [importNotice, setImportNotice] = useState<ImportNotice | null>(null);
   const [projectDragActive, setProjectDragActive] = useState(false);
@@ -140,6 +140,44 @@ export default function App() {
   >(null);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [renderOpen, setRenderOpen] = useState(false);
+  // Keep both modules once requested. In particular, closing the dialog should
+  // leave its settings and last image available when the user opens it again.
+  const [renderer, setRenderer] = useState<RenderModule | null>(null);
+  const [samples, setSamples] = useState<SampleModule | null>(null);
+  const RenderDialog = renderer?.RenderDialog;
+
+  useEffect(() => {
+    if (!renderOpen || renderer) return;
+    let current = true;
+    void import("./components/RenderDialog").then((module) => {
+      if (current) setRenderer(module);
+    }).catch(() => {
+      if (!current) return;
+      setRenderOpen(false);
+      setImportNotice({
+        kind: "error",
+        message: "Could not load Render. Check your connection and reload the editor.",
+      });
+    });
+    return () => { current = false; };
+  }, [renderOpen, renderer]);
+
+  useEffect(() => {
+    if (openSection !== "samples" || samples) return;
+    let current = true;
+    void import("./model/sampleLibrary").then((module) => {
+      if (current) setSamples(module);
+    }).catch(() => {
+      if (!current) return;
+      setOpenSection(null);
+      setImportNotice({
+        kind: "error",
+        message: "Could not load the sample library. Check your connection and reload the editor.",
+      });
+    });
+    return () => { current = false; };
+  }, [openSection, samples]);
+
   const [renderViewport, setRenderViewport] = useState<Viewport | null>(null);
   const [preferences, setPreferences] = useState<UiPreferences>(
     () => preferencesForLoadedProject(
@@ -311,10 +349,8 @@ export default function App() {
   ): Promise<void> => {
     try {
       await autosaveRef.current?.flush();
-      const stored = await documentStore.load(metadata.id);
-      if (!stored) throw new Error(`Draft “${metadata.name}” is unavailable.`);
-      const snapshot = projectFromUnknown(stored);
-      await documentStore.save(metadata.id, metadata.name, snapshot);
+      const snapshot = await documentStore.load(metadata.id, projectFromUnknown);
+      if (!snapshot) throw new Error(`Draft “${metadata.name}” is unavailable.`);
       replaceEditor(createProjectEditor(snapshot, metadata));
       setActiveDocument({ id: metadata.id, name: metadata.name });
       setRestoredDraftName(null);
@@ -332,6 +368,8 @@ export default function App() {
   }, [replaceEditor]);
 
   const loadSample = useCallback(async (sampleId: string): Promise<void> => {
+    if (!samples) return;
+    const { packCadSampleLibrary, createPackCadSampleProject } = samples;
     try {
       await autosaveRef.current?.flush();
       const definition = packCadSampleLibrary.find(
@@ -358,18 +396,19 @@ export default function App() {
           : "Could not load the sample.",
       });
     }
-  }, [refreshDrafts, replaceEditor]);
+  }, [refreshDrafts, replaceEditor, samples]);
 
   const saveAs = useCallback(async (): Promise<void> => {
     const requested = window.prompt("Draft name", activeDocument.name);
     const name = requested?.trim();
     if (!name) return;
     try {
-      await autosaveRef.current?.flush();
+      if (!draftConflict) await autosaveRef.current?.flush();
       const identity = { id: makeUid("doc"), name };
       await documentStore.save(identity.id, identity.name, editor.content);
       replaceEditor(createProjectEditor(editor.content, identity));
       setActiveDocument(identity);
+      setDraftConflict(false);
       setSaveState("saved");
       setNotice(`Saved local draft: ${name}`);
       await refreshDrafts();
@@ -378,6 +417,7 @@ export default function App() {
     }
   }, [
     activeDocument.name,
+    draftConflict,
     editor.content,
     refreshDrafts,
     replaceEditor,
@@ -401,46 +441,55 @@ export default function App() {
       return;
     }
     try {
-      if (metadata.id === activeDocument.id) {
+      const active = metadata.id === activeDocument.id;
+      await documentStore.delete(metadata.id, active ? undefined : metadata.revision);
+      if (active) {
         autosaveRef.current?.dispose();
         autosaveRef.current = null;
       }
-      await documentStore.delete(metadata.id);
-      if (metadata.id === activeDocument.id) await startFresh(false);
+      if (active) await startFresh(false);
       else await refreshDrafts();
       setNotice("Deleted local draft");
-    } catch {
-      setSaveState("error");
+    } catch (error) {
+      if (error instanceof DraftConflictError && metadata.id === activeDocument.id) {
+        setDraftConflict(true);
+      } else {
+        setImportNotice({ kind: "error", message: error instanceof DraftConflictError
+          ? "That draft changed in another tab. Review the refreshed list before deleting."
+          : "Could not delete the draft." });
+      }
+      await refreshDrafts().catch(() => setSaveState("error"));
     }
   }, [activeDocument.id, refreshDrafts, startFresh]);
 
-  const importDielineFile = useCallback(async (file: File): Promise<void> => {
-    setImportNotice(null);
-    try {
-      const text = await file.text();
-      const result = state.execute("project.importDieline", {
-        fileName: file.name,
-        text,
-      });
-      if (!result.ok) {
-        throw new Error(result.error ?? "The dieline could not be imported.");
-      }
-      setSelectedFaceIndex(null);
-      setSelectedFoldEdgeIndex(null);
-      setNotice(`Imported dieline: ${file.name}`);
-      setImportNotice({
-        kind: "success",
-        message: `Imported dieline: ${file.name}`,
-      });
-    } catch (error) {
-      setImportNotice({
-        kind: "error",
-        message: error instanceof Error
-          ? `Could not import ${file.name}: ${error.message}`
-          : `Could not import ${file.name}.`,
-      });
+  const resolveDraftConflict = async (action: "reload" | "copy") => {
+    let identity = activeDocument;
+    let snapshot = editor.content;
+    // Never flush the stale binding while recovering. Keep both the editor
+    // and its revision guard alive if storage fails or the draft was deleted.
+    if (action === "copy") {
+      const names = new Set((await documentStore.list()).map(draft => draft.name));
+      let suffix = 1;
+      let name = activeDocument.name + " (copy)";
+      while (names.has(name)) name = activeDocument.name + " (copy " + ++suffix + ")";
+      identity = { id: makeUid("doc"), name };
+      await documentStore.save(identity.id, identity.name, snapshot);
+    } else {
+      const stored = await documentStore.load(identity.id, projectFromUnknown);
+      if (!stored) throw new Error("This draft was deleted. Save a copy to keep your changes.");
+      snapshot = stored;
     }
-  }, [state.execute]);
+    const next = createProjectEditor(snapshot, identity);
+    autosaveRef.current?.dispose();
+    replaceEditor(next);
+    setActiveDocument(identity);
+    setDraftConflict(false);
+    setRestoredDraftName(null);
+    setImportNotice(null);
+    setSaveState("saved");
+    setNotice(action === "copy" ? "Saved a separate draft" : "Reloaded the saved draft");
+    void refreshDrafts().catch(() => setSaveState("error"));
+  };
 
   const openProjectFile = useCallback(async (file: File): Promise<void> => {
     setImportNotice(null);
@@ -501,6 +550,42 @@ export default function App() {
     if (projectDragDepthRef.current === 0) setProjectDragActive(false);
   }, []);
 
+  const importDielineFile = useCallback(async (file: File) => {
+    if (/\.json$/i.test(file.name)) return openProjectFile(file);
+    setImportNotice(null);
+    try {
+      const text = await file.text();
+      if (!/\.dxf$/i.test(file.name)) {
+        const document = new DOMParser().parseFromString(text, "image/svg+xml");
+        if (document.documentElement.localName !== "svg" || document.querySelector("parsererror")) {
+          throw new Error("The file is not a well-formed SVG.");
+        }
+      }
+      setDieline({ name: file.name, text });
+    } catch (error) {
+      setImportNotice({ kind: "error", message: error instanceof Error ? error.message : "Could not read the dieline." });
+    }
+  }, [openProjectFile]);
+
+  const confirmDieline = (prepared: DielinePlan, angle: number) => {
+    if (!dieline) return;
+    foldingPlayback.pause();
+    const result = state.execute("project.importDieline", {
+      fileName: dieline.name, text: dieline.text, prepared, angle,
+    });
+    setDieline(null);
+    if (!result.ok) {
+      setImportNotice({ kind: "error", message: result.error || "Could not build the new dieline." });
+      return;
+    }
+    setSelectedFaceIndex(null);
+    setSelectedFoldEdgeIndex(null);
+    setHoveredFoldEdgeIndex(null);
+    setFitNonce(value => value + 1);
+    setNotice("Imported dieline: " + dieline.name);
+    setImportNotice({ kind: "success", message: "Imported dieline: " + dieline.name });
+  };
+
   const handleProjectDrop = useCallback((
     event: DragEvent<HTMLDivElement>,
   ): void => {
@@ -519,8 +604,9 @@ export default function App() {
       return;
     }
     const [file] = files;
-    void openProjectFile(file);
-  }, [openProjectFile]);
+    if (/\.(svg|dxf)$/i.test(file.name)) void importDielineFile(file);
+    else void openProjectFile(file);
+  }, [importDielineFile, openProjectFile]);
 
   const saveProjectFile = useCallback((): void => {
     downloadText(
@@ -593,23 +679,31 @@ export default function App() {
         setNotice("Switch to the 3D view before exporting");
         return;
       }
-      const exportObject = sceneObject.children.find(
-        (child) => child.type === "Mesh",
-      ) ?? sceneObject;
-      const gltf = await toGLTF(exportObject);
-      if (gltf instanceof ArrayBuffer) {
-        downloadBlob(
-          "packcad-model.glb",
-          new Blob([gltf], { type: "model/gltf-binary" }),
-        );
-      } else {
-        downloadText(
-          "packcad-model.gltf",
-          JSON.stringify(gltf, null, 2),
-          "model/gltf+json",
-        );
+      setImportNotice(null);
+      try {
+        const { exportPackageModel } = await import("./render/exportModel");
+        const gltf = await exportPackageModel(sceneObject);
+        if (gltf instanceof ArrayBuffer) {
+          downloadBlob(
+            "packcad-model.glb",
+            new Blob([gltf], { type: "model/gltf-binary" }),
+          );
+        } else {
+          downloadText(
+            "packcad-model.gltf",
+            JSON.stringify(gltf, null, 2),
+            "model/gltf+json",
+          );
+        }
+        setNotice("Exported 3D model");
+      } catch (error) {
+        setImportNotice({
+          kind: "error",
+          message: error instanceof Error
+            ? `Could not export 3D model: ${error.message}`
+            : "Could not export 3D model.",
+        });
       }
-      setNotice("Exported 3D model");
       return;
     }
     if (format === "instructions-pdf" || format === "instructions-svg" || format === "view-svg") {
@@ -687,38 +781,47 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    void documentStore.list().then(async (listed) => {
-      if (cancelled) return;
-      let restored = false;
-      if (!routeProject) {
-        const recent = listed[0];
+    const restore = async () => {
+      let listed: LocalDocumentMetadata[] = [];
+      try {
+        listed = await documentStore.list();
+        if (cancelled) return;
+        setDrafts(listed);
+        const recent = !routeProject && listed[0];
         if (recent) {
-          const snapshot = await documentStore.load(recent.id);
+          const snapshot = await documentStore.load(recent.id, projectFromUnknown);
           if (cancelled) return;
           if (snapshot) {
-            const normalized = projectFromUnknown(snapshot);
-            await documentStore.save(recent.id, recent.name, normalized);
-            replaceEditor(createProjectEditor(normalized, recent));
+            replaceEditor(createProjectEditor(snapshot, recent));
             setActiveDocument({ id: recent.id, name: recent.name });
             setRestoredDraftName(recent.name);
-            restored = true;
+            return;
           }
         }
-      }
-      if (!restored) {
-        await documentStore.save(
-          initialEditor.doc.meta.id,
-          initialEditor.doc.meta.name,
-          initialEditor.content,
-        );
+      } catch {
         if (cancelled) return;
+        setImportNotice({ kind: "error", message: "Could not restore the last draft. Its stored data was left untouched." });
       }
-      setDrafts(await documentStore.list());
-      if (!cancelled) setPersistenceReady(true);
-    }).catch(() => {
+      // The starter embeds two print images. Restored and shared projects
+      // already have their own artwork and never need this download.
+      const { id, name } = initialEditor.doc.meta;
+      let snapshot = initialEditor.content;
+      if (!routeProject) {
+        const { createMailerBoxProject } = await import("@packcad/fold-solver/mailer");
+        if (cancelled) return;
+        snapshot = createMailerBoxProject();
+        replaceEditor(createProjectEditor(snapshot, { id, name }));
+      }
+      const saved = await documentStore.save(id, name, snapshot);
+      if (!cancelled) setDrafts([saved, ...listed]);
+    };
+    void restore().catch(error => {
       if (cancelled) return;
       setSaveState("error");
-      setPersistenceReady(true);
+      setImportNotice({ kind: "error", message: "Could not initialize the project. " +
+        (error instanceof Error ? error.message : "Download JSON to keep your work.") });
+    }).finally(() => {
+      if (!cancelled) setPersistenceReady(true);
     });
     return () => {
       cancelled = true;
@@ -733,16 +836,25 @@ export default function App() {
       activeDocument.id,
       (nextState) => {
         setSaveState(nextState);
-        if (nextState === "saved") void refreshDrafts();
+        if (nextState === "conflict") setDraftConflict(true);
       },
+      undefined,
+      metadata => setDrafts(previous => [metadata, ...previous.filter(draft => draft.id !== metadata.id)]),
     );
     autosaveRef.current = binding;
-    const flush = (): void => {
-      void binding.flush();
+    const flush = (event: Event): void => {
+      if (!binding.dirty) return;
+      if (event.type === "beforeunload") event.preventDefault();
+      void binding.flush().catch(() => { /* Keep the recovery dialog available. */ });
     };
+    // Check for newly created/deleted drafts when another tab gives focus
+    // back. Listing never acknowledges an edit to the open document.
+    const focus = () => void refreshDrafts().catch(() => setSaveState("error"));
+    window.addEventListener("focus", focus);
     window.addEventListener("beforeunload", flush);
     window.addEventListener("pagehide", flush);
     return () => {
+      window.removeEventListener("focus", focus);
       window.removeEventListener("beforeunload", flush);
       window.removeEventListener("pagehide", flush);
       if (autosaveRef.current === binding) autosaveRef.current = null;
@@ -758,6 +870,7 @@ export default function App() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
+      if (renderOpen || document.querySelector("dialog[open]")) return;
       const target = event.target;
       const editing = target instanceof HTMLInputElement
         || target instanceof HTMLTextAreaElement
@@ -784,7 +897,7 @@ export default function App() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [applyViewLayout, editor, saveProjectFile]);
+  }, [applyViewLayout, editor, renderOpen, saveProjectFile]);
 
   useEffect(() => {
     const model = state.content.foldModel;
@@ -857,6 +970,18 @@ export default function App() {
     );
   }
 
+  const renderBlockedBy = !state.content.foldModel
+    ? "Import a dieline or choose a sample in the editor before rendering."
+    : sceneObject?.userData.printPending
+    ? "Preparing artwork and finishes"
+    : foldingPlayback.player.playing
+    ? "Waiting for folding playback to finish"
+    : sharedSettlement.diagnostics.status === "error"
+      ? "Unable to solve the fold. Close Render and check this keyframe."
+      : sharedSettlement.diagnostics.status === "settling" ||
+          (state.content.foldModel && !foldingPlayback.player.positions && !sharedSettlement.data)
+        ? "Waiting for the current fold to settle"
+        : null;
   const displayedProject = foldingPlayback.displayedProject;
 
   return (
@@ -889,7 +1014,7 @@ export default function App() {
         foldStatus={foldStatus}
         drafts={drafts}
         activeDocumentId={activeDocument.id}
-        samples={packCadSampleLibrary}
+        samples={samples?.packCadSampleLibrary ?? []}
         openSection={openSection}
         onSetOpenSection={openSidebarSection}
         onLoadSample={(sampleId) => void loadSample(sampleId)}
@@ -897,17 +1022,9 @@ export default function App() {
         onSelectMaterialSpec={selectMaterialSpec}
         onSetThickness={(thicknessMm) =>
           state.execute("material.setThickness", { thicknessMm })}
-        onSetArtwork={(side, dataUrl, fileName) => {
-          state.execute("artwork.setPlacement", side === "front"
-            ? { imageDataUrl: dataUrl, imageName: fileName }
-            : { backImageDataUrl: dataUrl, backImageName: fileName });
-        }}
-        onFlipArtwork={() => state.execute("artwork.setPlacement", {
-          imageDataUrl: state.content.artwork.backImageDataUrl ?? null,
-          imageName: state.content.artwork.backImageName ?? null,
-          backImageDataUrl: state.content.artwork.imageDataUrl ?? null,
-          backImageName: state.content.artwork.imageName ?? null,
-        })}
+        onSetArtwork={(side, dataUrl, fileName) => state.execute("artwork.replace", { side, dataUrl, fileName })}
+        onFlipArtwork={() => state.execute("artwork.flip")}
+        onSetFinishes={(side, layers) => state.execute("artwork.setFinishes", { side, layers })}
         onSetArtworkColor={(artworkColor) =>
           state.execute("artwork.setColor", { artworkColor })}
         onUpdatePreferences={updatePreferencesAndProject}
@@ -941,14 +1058,14 @@ export default function App() {
             <div className="project-drop-card">
               <Icon name="file-up" size={32} />
               <strong>Drop to open in PackCAD</strong>
-              <span>PackCAD PDF or JSON project</span>
+              <span>PDF or JSON project · SVG or DXF dieline</span>
             </div>
           </div>
         ) : null}
         <Topbar
           openMenu={openMenu}
           inspectorOpen={inspectorOpen}
-          saveState={saveState}
+          saveState={draftConflict ? "conflict" : saveState}
           drafts={drafts}
           activeDocumentId={activeDocument.id}
           preferences={preferences}
@@ -960,6 +1077,7 @@ export default function App() {
           }}
           onOpenRender={() => {
             setOpenMenu(null);
+            foldingPlayback.pause();
             setRenderOpen(true);
           }}
           onToggleInspector={() => setInspectorOpen((current) => !current)}
@@ -1026,7 +1144,7 @@ export default function App() {
           ref={menuDielineInputRef}
           className="hidden-file"
           type="file"
-          accept=".svg,.dxf,.txt,.json"
+          accept={DIELINE_FILE_ACCEPT}
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
@@ -1156,6 +1274,10 @@ export default function App() {
             pauseAndExecute("pipeline.toggleModifier", { modifierKey })}
         />
 
+        {dieline && <Suspense fallback={<span role="status">Loading import preview…</span>}>
+          <DielineDialog source={dieline} onCancel={() => setDieline(null)} onConfirm={confirmDieline} />
+        </Suspense>}
+        {draftConflict && <DraftConflict name={activeDocument.name} onResolve={resolveDraftConflict} onDownload={saveProjectFile} />}
         {restoredDraftName ? (
           <div className="restore-notice" role="status">
             <span>Restored “{restoredDraftName}”</span>
@@ -1233,14 +1355,27 @@ export default function App() {
             setFitNonce((current) => current + 1);
           }}
         />
-        <Suspense fallback={null}>
+        {renderOpen && !renderer ? (
+          <div className="dialog-backdrop">
+            <button type="button" onClick={() => setRenderOpen(false)}>
+              <span role="status">Loading Render…</span> Cancel
+            </button>
+          </div>
+        ) : null}
+        {RenderDialog ? (
           <RenderDialog
+            key={activeDocument.id}
+            projectName={activeDocument.name}
+            project={state.content}
+            showArtwork={preferences.panelColorMode === "artwork" && state.content.renderMode !== "technical"}
+            onSetFinishes={(side, layers) => state.execute("artwork.setFinishes", { side, layers })}
             open={renderOpen}
+            blockedBy={renderBlockedBy}
             viewport={renderViewport}
             sceneObject={sceneObject}
             onClose={() => setRenderOpen(false)}
           />
-        </Suspense>
+        ) : null}
       </main>
     </div>
   );
